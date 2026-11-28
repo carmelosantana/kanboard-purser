@@ -12,7 +12,7 @@ use RuntimeException;
  * Read-only aggregates over purser_calls for the panel and the budgets.
  *
  * Value is the sum of value_micro_usd, so an unpriced call (NULL) adds nothing and is counted in `unpriced` instead,
- * and a local call adds its stored 0. Tokens are input + output: input already holds cache reads and writes, output
+ * and a local call adds its stored 0 and is counted in `local`. Tokens are input + output: input already holds cache reads and writes, output
  * already holds reasoning. Every sum is cast to int in PHP, because MariaDB returns DECIMAL and Postgres NUMERIC for
  * SUM over BIGINT, and every sort happens in PHP, because the databases order NULLs differently.
  *
@@ -27,19 +27,21 @@ class LedgerQuery extends Base
     private const TEXT_FILTERS = ['vendor', 'plugin', 'feature'];
     private const MAX_DAYS = 366;
 
-    /** One aggregate list shared by every query; its single placeholder is the 'unpriced' state. */
+    /** One aggregate list shared by every query; its two placeholders are the 'unpriced' and 'local' states. */
     private const AGGREGATES = 'SUM(c.value_micro_usd) AS value_micro_usd, COUNT(*) AS calls, '
         .'SUM(c.input) AS input_tokens, SUM(c.output) AS output_tokens, '
-        .'SUM(CASE WHEN c.priced = ? THEN 1 ELSE 0 END) AS unpriced';
+        .'SUM(CASE WHEN c.priced = ? THEN 1 ELSE 0 END) AS unpriced, '
+        .'SUM(CASE WHEN c.priced = ? THEN 1 ELSE 0 END) AS local_calls';
+    private const AGGREGATE_PARAMS = ['unpriced', 'local'];
 
     /**
      * @param array<string, mixed> $filter
-     * @return array{value_micro_usd:int, calls:int, tokens:int, unpriced:int}
+     * @return array{value_micro_usd:int, calls:int, tokens:int, unpriced:int, local:int}
      */
     public function totals(array $filter): array
     {
         [$where, $params] = self::where($filter);
-        $rows = $this->fetch('SELECT '.self::AGGREGATES.' FROM purser_calls c'.$where, ['unpriced', ...$params]);
+        $rows = $this->fetch('SELECT '.self::AGGREGATES.' FROM purser_calls c'.$where, [...self::AGGREGATE_PARAMS, ...$params]);
 
         return self::aggregates($rows[0] ?? []);
     }
@@ -102,7 +104,7 @@ class LedgerQuery extends Base
 
     /**
      * Aggregates grouped by one dimension, highest value first (then most calls, then key, NULL last). Each row has
-     * key, label, value_micro_usd, calls, tokens and unpriced; `model` rows add `vendor` (the same model name at two
+     * key, label, value_micro_usd, calls, tokens, unpriced and local; `model` rows add `vendor` (the same model name at two
      * vendors is two rows, and a call with no returned model counts under its requested model); `feature` rows add
      * `plugin`; `project` rows add `deleted`, and a deleted project is labelled `#<id>`. A NULL key (no feature,
      * project or user) has a NULL label.
@@ -124,7 +126,7 @@ class LedgerQuery extends Base
         };
         $rows = $this->fetch(
             'SELECT '.$select.', '.self::AGGREGATES.' FROM purser_calls c'.$join.$where.' GROUP BY '.$group,
-            ['unpriced', ...$params],
+            [...self::AGGREGATE_PARAMS, ...$params],
         );
 
         $out = [];
@@ -241,7 +243,7 @@ class LedgerQuery extends Base
 
     /**
      * @param array<string, mixed> $row
-     * @return array{value_micro_usd:int, calls:int, tokens:int, unpriced:int}
+     * @return array{value_micro_usd:int, calls:int, tokens:int, unpriced:int, local:int}
      */
     private static function aggregates(array $row): array
     {
@@ -250,6 +252,7 @@ class LedgerQuery extends Base
             'calls' => (int) ($row['calls'] ?? 0),
             'tokens' => (int) ($row['input_tokens'] ?? 0) + (int) ($row['output_tokens'] ?? 0),
             'unpriced' => (int) ($row['unpriced'] ?? 0),
+            'local' => (int) ($row['local_calls'] ?? 0),
         ];
     }
 

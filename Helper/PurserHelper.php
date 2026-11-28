@@ -7,9 +7,6 @@ use Kanboard\Core\Base;
 /** Formatting for the Purser templates: money from integer micro-USD, token counts, and a row's value cell. */
 class PurserHelper extends Base
 {
-    /** The only vendor Pricer stores as `local`, at $0. */
-    private const LOCAL_VENDOR = 'ollama-local';
-
     /** Whole cents, or four places under a cent so a small non-zero spend never reads as $0.00. */
     public function money(int $micro): string
     {
@@ -25,20 +22,29 @@ class PurserHelper extends Base
     }
 
     /**
-     * A row's value as escaped HTML: "local ($0)" for a local vendor; unpriced calls as a count beside the priced
-     * value, and alone (never $0) when every call is unpriced.
+     * The money part of a row, unescaped: the priced value when any call is priced, "local ($0)" when the rest are
+     * local, and null when every call is unpriced, which is never shown as $0.
      *
-     * @param array{value_micro_usd:int, calls:int, unpriced:int} $row
+     * @param array{value_micro_usd:int, calls:int, unpriced:int, local:int} $row
      */
-    public function value(array $row, ?string $vendor = null): string
+    public function amount(array $row): ?string
     {
-        if ($vendor === self::LOCAL_VENDOR) {
-            return $this->helper->text->e(t('local ($0)'));
-        }
-        $parts = [];
-        if ($row['calls'] > $row['unpriced']) {
-            $parts[] = $this->helper->text->e($this->money($row['value_micro_usd']));
-        }
+        return match (true) {
+            $row['calls'] - $row['unpriced'] - $row['local'] > 0, $row['calls'] === 0 => $this->money($row['value_micro_usd']),
+            $row['local'] > 0 => t('local ($0)'),
+            default => null,
+        };
+    }
+
+    /**
+     * A row's value cell as escaped HTML: the amount, then the unpriced calls as a count.
+     *
+     * @param array{value_micro_usd:int, calls:int, unpriced:int, local:int} $row
+     */
+    public function value(array $row): string
+    {
+        $amount = $this->amount($row);
+        $parts = $amount === null ? [] : [$this->helper->text->e($amount)];
         if ($row['unpriced'] > 0) {
             $parts[] = '<span data-slot="pill" data-tone="warning">'.$this->helper->text->e(t('%s unpriced', $this->count($row['unpriced']))).'</span>';
         }

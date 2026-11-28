@@ -245,6 +245,38 @@ class PurserControllerTest extends Base
         $this->assertSame('1 unpriced', $this->text('//table[@data-dimension="plugin"]//tr[@data-plugin="Kensho"]/td[@data-col="value"]'));
     }
 
+    public function testOnlyLocalCallsReadLocalEverywhere(): void
+    {
+        $project = $this->container['projectModel']->create(['name' => 'Offline']);
+        $local = ['vendor' => 'ollama-local', 'provider' => 'ollama', 'model' => 'llama3.2', 'plugin' => 'AgentChat',
+            'feature' => 'agentchat.reply', 'value_micro_usd' => 0, 'priced' => 'local', 'project_id' => $project, 'user_id' => 1];
+        $this->call($local);
+        $this->call($local);
+        $this->request();
+
+        $this->assertSame('local ($0)', $this->text('//*[@data-card="value"]/strong'));
+        $rows = [
+            'vendor' => '//tr[@data-key="ollama-local"]', 'model' => '//tr[@data-key="llama3.2"]',
+            'plugin' => '//tr[@data-plugin="AgentChat"]', 'project' => '//tr[@data-key="'.$project.'"]', 'user' => '//tr[@data-key="1"]',
+        ];
+        foreach ($rows as $dimension => $row) {
+            $this->assertSame('local ($0)', $this->text('//table[@data-dimension="'.$dimension.'"]'.$row.'/td[@data-col="value"]'), $dimension);
+        }
+        $this->assertSame('local ($0)', $this->text('//tr[@data-feature-of="AgentChat"]/td[@data-col="value"]'), 'feature');
+    }
+
+    public function testMixedRowsShowMoneyOrLocalBesideTheUnpricedCount(): void
+    {
+        $this->call(['plugin' => 'AgentChat', 'feature' => 'agentchat.reply', 'vendor' => 'ollama-local', 'value_micro_usd' => 0, 'priced' => 'local']);
+        $this->call(['plugin' => 'AgentChat', 'feature' => 'agentchat.reply', 'vendor' => 'openrouter', 'value_micro_usd' => null, 'priced' => 'unpriced']);
+        $this->call(['plugin' => 'Kensho', 'feature' => 'kensho.reflect', 'vendor' => 'ollama-local', 'value_micro_usd' => 0, 'priced' => 'local']);
+        $this->call(['plugin' => 'Kensho', 'feature' => 'kensho.reflect', 'value_micro_usd' => 20_000]);
+        $this->request();
+
+        $this->assertSame('local ($0) 1 unpriced', $this->text('//tr[@data-plugin="AgentChat"]/td[@data-col="value"]'));
+        $this->assertSame('$0.02', $this->text('//tr[@data-plugin="Kensho"]/td[@data-col="value"]'));
+    }
+
     public function testFiltersArePassedToTheLedger(): void
     {
         $this->seed();

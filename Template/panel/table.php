@@ -16,7 +16,6 @@
                 </thead>
                 <tbody>
                     <?php foreach ($rows as $row): ?>
-                        <?php $vendor = $dimension === 'vendor' ? $row['key'] : ($row['vendor'] ?? null); ?>
                         <tr data-key="<?= $this->text->e((string) $row['key']) ?>">
                             <th scope="row">
                                 <?php if ($row['key'] === null): ?>
@@ -27,7 +26,7 @@
                                 <?php endif ?>
                             </th>
                             <?php if ($dimension === 'model'): ?><td><?= $this->text->e($row['vendor']) ?></td><?php endif ?>
-                            <td class="purser-num" data-col="value"><?= $this->purser->value($row, $vendor) ?></td>
+                            <td class="purser-num" data-col="value"><?= $this->purser->value($row) ?></td>
                             <td class="purser-num" data-col="calls"><?= $this->purser->count($row['calls']) ?></td>
                             <td class="purser-num" data-col="tokens"><?= $this->purser->count($row['tokens']) ?></td>
                         </tr>

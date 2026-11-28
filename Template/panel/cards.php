@@ -1,7 +1,7 @@
 <div class="purser-cards" role="list" aria-label="<?= t('This month') ?>">
     <div data-slot="stat-tile" class="purser-card" role="listitem" data-card="value">
         <span><?= t('Value this month') ?></span>
-        <strong><?= $month['calls'] > 0 && $month['calls'] === $month['unpriced'] ? '—' : $this->text->e($this->purser->money($month['value_micro_usd'])) ?></strong>
+        <strong><?= $this->text->e($this->purser->amount($month) ?? '—') ?></strong>
     </div>
     <div data-slot="stat-tile" class="purser-card" role="listitem" data-card="calls">
         <span><?= t('Calls') ?></span>

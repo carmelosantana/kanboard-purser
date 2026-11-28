@@ -60,7 +60,7 @@ class LedgerQueryTest extends Base
 
     public function testTotalsOfAnEmptyLedgerAreZeroIntegers(): void
     {
-        $this->assertSame(['value_micro_usd' => 0, 'calls' => 0, 'tokens' => 0, 'unpriced' => 0], $this->ledger()->totals([]));
+        $this->assertSame(['value_micro_usd' => 0, 'calls' => 0, 'tokens' => 0, 'unpriced' => 0, 'local' => 0], $this->ledger()->totals([]));
     }
 
     public function testUnpricedRowsAreCountedButAddNothingToValue(): void
@@ -72,9 +72,26 @@ class LedgerQueryTest extends Base
         $this->local(['input' => 50, 'output' => 5]);
 
         $this->assertSame(
-            ['value_micro_usd' => 5000, 'calls' => 5, 'tokens' => 1000 + 100 + 10 + 2000 + 300 + 50 + 5, 'unpriced' => 2],
+            ['value_micro_usd' => 5000, 'calls' => 5, 'tokens' => 1000 + 100 + 10 + 2000 + 300 + 50 + 5, 'unpriced' => 2, 'local' => 1],
             $this->ledger()->totals([]),
         );
+    }
+
+    // A local call is valued at $0 on purpose; the count lets the panel say "local" rather than show a bare $0.
+    public function testLocalCallsAreCountedInEveryAggregate(): void
+    {
+        $this->call();
+        $this->local(['plugin' => 'AgentChat', 'feature' => 'agentchat.reply']);
+        $this->local(['plugin' => 'AgentChat', 'feature' => 'agentchat.reply']);
+        $this->unpriced(['plugin' => 'AgentChat', 'feature' => 'agentchat.reply']);
+
+        $this->assertSame(2, $this->ledger()->totals([])['local']);
+        $vendors = array_column($this->ledger()->by('vendor', []), 'local', 'key');
+        ksort($vendors);
+        $this->assertSame(['anthropic' => 0, 'ollama-local' => 2, 'openrouter' => 0], $vendors);
+        $plugins = array_column($this->ledger()->by('plugin', []), null, 'key');
+        $this->assertSame([2, 1, 3], [$plugins['AgentChat']['local'], $plugins['AgentChat']['unpriced'], $plugins['AgentChat']['calls']]);
+        $this->assertSame(0, $plugins['TimeReport']['local']);
     }
 
     // SUM over BIGINT is DECIMAL on MariaDB and NUMERIC on Postgres; per-row input + output would overflow INT on Postgres.
@@ -84,7 +101,7 @@ class LedgerQueryTest extends Base
         $this->call(['value_micro_usd' => 3_000_000_001, 'input' => 2_000_000_000, 'output' => 2_000_000_000]);
 
         $this->assertSame(
-            ['value_micro_usd' => 6_000_000_001, 'calls' => 2, 'tokens' => 8_000_000_000, 'unpriced' => 0],
+            ['value_micro_usd' => 6_000_000_001, 'calls' => 2, 'tokens' => 8_000_000_000, 'unpriced' => 0, 'local' => 0],
             $this->ledger()->totals([]),
         );
     }
@@ -179,9 +196,9 @@ class LedgerQueryTest extends Base
         $rows = $this->ledger()->by('feature', []);
 
         $this->assertSame([
-            ['key' => 'timereport.summary', 'label' => 'timereport.summary', 'plugin' => 'TimeReport', 'value_micro_usd' => 500, 'calls' => 2, 'tokens' => 22, 'unpriced' => 0],
-            ['key' => 'timereport.row_summary', 'label' => 'timereport.row_summary', 'plugin' => 'TimeReport', 'value_micro_usd' => 40, 'calls' => 2, 'tokens' => 1106, 'unpriced' => 1],
-            ['key' => null, 'label' => null, 'plugin' => 'unattributed', 'value_micro_usd' => 1, 'calls' => 1, 'tokens' => 1100, 'unpriced' => 0],
+            ['key' => 'timereport.summary', 'label' => 'timereport.summary', 'plugin' => 'TimeReport', 'value_micro_usd' => 500, 'calls' => 2, 'tokens' => 22, 'unpriced' => 0, 'local' => 0],
+            ['key' => 'timereport.row_summary', 'label' => 'timereport.row_summary', 'plugin' => 'TimeReport', 'value_micro_usd' => 40, 'calls' => 2, 'tokens' => 1106, 'unpriced' => 1, 'local' => 0],
+            ['key' => null, 'label' => null, 'plugin' => 'unattributed', 'value_micro_usd' => 1, 'calls' => 1, 'tokens' => 1100, 'unpriced' => 0, 'local' => 0],
         ], $rows);
         $this->assertSame([['TimeReport', 540], ['unattributed', 1]], array_map(
             static fn ($r) => [$r['key'], $r['value_micro_usd']],
@@ -213,9 +230,9 @@ class LedgerQueryTest extends Base
         $this->assertTrue($this->container['projectModel']->remove($gone));
 
         $this->assertSame([
-            ['key' => $live, 'label' => 'Website', 'deleted' => false, 'value_micro_usd' => 30, 'calls' => 1, 'tokens' => 1100, 'unpriced' => 0],
-            ['key' => $gone, 'label' => '#'.$gone, 'deleted' => true, 'value_micro_usd' => 20, 'calls' => 1, 'tokens' => 1100, 'unpriced' => 0],
-            ['key' => null, 'label' => null, 'deleted' => false, 'value_micro_usd' => 10, 'calls' => 1, 'tokens' => 1100, 'unpriced' => 0],
+            ['key' => $live, 'label' => 'Website', 'deleted' => false, 'value_micro_usd' => 30, 'calls' => 1, 'tokens' => 1100, 'unpriced' => 0, 'local' => 0],
+            ['key' => $gone, 'label' => '#'.$gone, 'deleted' => true, 'value_micro_usd' => 20, 'calls' => 1, 'tokens' => 1100, 'unpriced' => 0, 'local' => 0],
+            ['key' => null, 'label' => null, 'deleted' => false, 'value_micro_usd' => 10, 'calls' => 1, 'tokens' => 1100, 'unpriced' => 0, 'local' => 0],
         ], $this->ledger()->by('project', []));
     }
 
