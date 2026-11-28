@@ -119,6 +119,28 @@ class SchemaTest extends Base
         $this->assertSame(['80', '95'], [(string) $budget['warn_pct_1'], (string) $budget['warn_pct_2']]);
     }
 
+    // A custom:<host> vendor can be as long as a DNS name (253). Too short a column throws on MariaDB (strict) and
+    // Postgres, and the subscriber swallows that, so calls would be lost silently. SQLite ignores the length.
+    public function testLongCustomVendorRoundTrips(): void
+    {
+        $vendor = 'custom:'.str_repeat('a', 191 - strlen('custom:'));
+        $this->assertSame(191, strlen($vendor));
+
+        $callId = $this->insert('purser_calls', [
+            'created_at' => 1_800_000_000, 'vendor' => $vendor, 'provider' => 'openai', 'requested_model' => 'm',
+            'operation' => 'chat', 'plugin' => 'unattributed', 'outcome' => 'ok', 'usage_complete' => 1, 'priced' => 'unpriced',
+        ]);
+        $rateId = $this->insert('purser_rates', [
+            'vendor' => $vendor, 'model' => 'm', 'input' => '1', 'cache_read' => '0', 'cache_write' => '0', 'output' => '1',
+            'effective_from' => 1, 'source_url' => 'https://llm.example/pricing', 'created_at' => 1,
+        ]);
+        $budgetId = $this->insert('purser_budgets', ['scope' => $vendor, 'monthly_limit_micro_usd' => 1]);
+
+        $this->assertSame($vendor, $this->pdo()->query('SELECT vendor FROM purser_calls WHERE id = '.$callId)->fetchColumn());
+        $this->assertSame($vendor, $this->pdo()->query('SELECT vendor FROM purser_rates WHERE id = '.$rateId)->fetchColumn());
+        $this->assertSame($vendor, $this->pdo()->query('SELECT scope FROM purser_budgets WHERE id = '.$budgetId)->fetchColumn());
+    }
+
     // The ledger outlives the person: deleting a user keeps their calls and clears user_id.
     // Mutation that fails it: ON DELETE CASCADE instead of SET NULL (the row disappears).
     public function testDeletingTheUserSetsUserIdNull(): void

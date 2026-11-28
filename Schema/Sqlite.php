@@ -8,7 +8,7 @@ function version_1($pdo): void
 {
     $pdo->exec('CREATE TABLE IF NOT EXISTS purser_rates (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        vendor VARCHAR(64) NOT NULL,
+        vendor VARCHAR(191) NOT NULL,
         model VARCHAR(191) NOT NULL,
         input VARCHAR(32) NOT NULL,
         cache_read VARCHAR(32) NOT NULL,
@@ -28,7 +28,7 @@ function version_1($pdo): void
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         created_at INTEGER NOT NULL,
         source VARCHAR(32) NOT NULL DEFAULT \'kanboard\',
-        vendor VARCHAR(64) NOT NULL,
+        vendor VARCHAR(191) NOT NULL,
         provider VARCHAR(32) NOT NULL,
         profile_id VARCHAR(64) NULL,
         requested_model VARCHAR(191) NOT NULL,
@@ -67,7 +67,7 @@ function version_1($pdo): void
 
     $pdo->exec('CREATE TABLE IF NOT EXISTS purser_budgets (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        scope VARCHAR(64) NOT NULL,
+        scope VARCHAR(191) NOT NULL,
         monthly_limit_micro_usd INTEGER NOT NULL,
         warn_pct_1 INTEGER NOT NULL DEFAULT 80,
         warn_pct_2 INTEGER NOT NULL DEFAULT 95
