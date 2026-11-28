@@ -69,8 +69,14 @@ final class Pricer
             $remainder += $fraction % self::NANO;
         }
         $whole += intdiv($remainder, self::NANO);
+        if (! is_int($whole)) {
+            return null;
+        }
+        if ($remainder % self::NANO < self::NANO / 2) {
+            return $whole;
+        }
 
-        return $remainder % self::NANO >= self::NANO / 2 ? $whole + 1 : $whole;
+        return $whole < PHP_INT_MAX ? $whole + 1 : null;
     }
 
     /** "12.5" => [12, 500000000]: the whole part and the fraction in 1e-9 units. */

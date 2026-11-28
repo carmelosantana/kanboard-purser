@@ -104,6 +104,36 @@ class PricerTest extends TestCase
         $this->assertSame(2_000_246_913_578 + 2, self::value($usage, $rate));
     }
 
+    // Fractions that add up past one micro-USD carry into the whole part before rounding.
+    // Mutation that fails it: dropping the carry of the summed remainders.
+    public function testSummedFractionsCarry(): void
+    {
+        $none = ['cache_read' => 0, 'cache_write' => 0];
+        $sixTenths = self::rate(['input' => '0.6', 'output' => '0.6']);
+        $this->assertSame(1, self::value(self::usage(['input' => 1, 'output' => 1] + $none), $sixTenths), '1.2 is 1');
+        $twoAndAHalf = self::rate(['input' => '1.9', 'output' => '0.6']);
+        $this->assertSame(3, self::value(self::usage(['input' => 1, 'output' => 1] + $none), $twoAndAHalf), '2.5 carries to 2, rounds to 3');
+    }
+
+    // A total past PHP_INT_MAX is unpriced, never a TypeError (the caller would lose the call) or a wrong number.
+    public function testOverflowIsUnpricedNotAnError(): void
+    {
+        $unpriced = ['priced' => 'unpriced', 'value_micro_usd' => null];
+        $usage = self::usage(['input' => 9223373, 'cache_read' => 1, 'cache_write' => 0, 'output' => 0]);
+
+        // Whole part is exactly PHP_INT_MAX; the .5 round-up overflows.
+        $roundUp = self::rate(['input' => '999999999999', 'cache_read' => '36863999179.5']);
+        $this->assertSame($unpriced, (new Pricer())->price($usage, $roundUp, 'anthropic'));
+
+        // Whole part is PHP_INT_MAX; 0.6 + 0.6 carries one more.
+        $carry = self::rate(['input' => '999999999999', 'cache_read' => '36863999179.6', 'output' => '0.6']);
+        $this->assertSame($unpriced, (new Pricer())->price(['output' => 1] + $usage, $carry, 'anthropic'));
+
+        // One below: still priced, exactly.
+        $max = self::rate(['input' => '999999999999', 'cache_read' => '36863999179.4']);
+        $this->assertSame(['priced' => 'priced', 'value_micro_usd' => PHP_INT_MAX], (new Pricer())->price($usage, $max, 'anthropic'));
+    }
+
     // Cache figures larger than input cannot make plain input negative.
     public function testPlainInputIsNeverNegative(): void
     {
