@@ -16,6 +16,11 @@ class LedgerQueryTest extends Base
         (new Loader($this->container))->loadSchema('Purser');
     }
 
+    private function ny(string $time): int
+    {
+        return (new DateTimeImmutable($time, new DateTimeZone('America/New_York')))->getTimestamp();
+    }
+
     private function ledger(): LedgerQuery
     {
         return new LedgerQuery($this->container);
@@ -116,7 +121,8 @@ class LedgerQueryTest extends Base
     public function testDailyBucketsUseTheAppTimezone(): void
     {
         $this->appTimezone('America/New_York');
-        $utcDay = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTime(0, 0)->modify('-3 days');
+        $now = $this->ny('2026-11-20 12:00');
+        $utcDay = new DateTimeImmutable('2026-11-17 00:00', new DateTimeZone('UTC'));
         $at = $utcDay->setTime(3, 30)->getTimestamp();
         $this->call(['created_at' => $at, 'value_micro_usd' => 700]);
         $this->call(['created_at' => $at + 60, 'value_micro_usd' => 11, 'vendor' => 'openai']);
@@ -124,14 +130,13 @@ class LedgerQueryTest extends Base
         $this->unpriced(['created_at' => $at]);
         $this->local(['created_at' => $at]);
 
-        $daily = $this->ledger()->daily([], 7);
+        $daily = $this->ledger()->daily([], 7, $now);
 
-        $localDay = $utcDay->modify('-1 day')->format('Y-m-d');
         $this->assertCount(7, $daily, 'one key per day in the window');
-        $this->assertSame(['anthropic' => 705, 'openai' => 11], $daily[$localDay]);
-        $this->assertSame([], $daily[$utcDay->format('Y-m-d')]);
-        $today = (new DateTimeImmutable('now', new DateTimeZone('America/New_York')))->format('Y-m-d');
-        $this->assertSame($today, array_key_last($daily), 'the window ends today, local');
+        $this->assertSame(['anthropic' => 705, 'openai' => 11], $daily['2026-11-16']);
+        $this->assertSame([], $daily['2026-11-17']);
+        $this->assertSame('2026-11-14', array_key_first($daily));
+        $this->assertSame('2026-11-20', array_key_last($daily), 'the window ends on the local day of $now');
         $this->assertSame(array_keys($daily), array_values(array_unique(array_keys($daily))));
     }
 
@@ -147,6 +152,20 @@ class LedgerQueryTest extends Base
         $daily = $this->ledger()->daily(['to' => $nov1->modify('+2 days')->getTimestamp()], 3);
 
         $this->assertSame(['2026-10-31' => [], '2026-11-01' => ['anthropic' => 3], '2026-11-02' => ['anthropic' => 4]], $daily);
+    }
+
+    // Chile springs forward at midnight: 2026-09-06 00:00 does not exist in Santiago, that day starts at 01:00.
+    // The next day must still start at 00:00, not inherit the 01:00.
+    public function testDailyBoundariesAreLocalMidnightsWhenMidnightIsSkipped(): void
+    {
+        $this->appTimezone('America/Santiago');
+        $tz = new DateTimeZone('America/Santiago');
+        $this->call(['created_at' => (new DateTimeImmutable('2026-09-06 01:30', $tz))->getTimestamp(), 'value_micro_usd' => 1]);
+        $this->call(['created_at' => (new DateTimeImmutable('2026-09-07 00:30', $tz))->getTimestamp(), 'value_micro_usd' => 2]);
+
+        $daily = $this->ledger()->daily([], 2, (new DateTimeImmutable('2026-09-07 12:00', $tz))->getTimestamp());
+
+        $this->assertSame(['2026-09-06' => ['anthropic' => 1], '2026-09-07' => ['anthropic' => 2]], $daily);
     }
 
     public function testByFeatureSplitsOnePluginsSpend(): void
@@ -236,6 +255,27 @@ class LedgerQueryTest extends Base
         $this->assertSame(['TimeReport.Summary', 'timereport.summary'], array_column($this->ledger()->by('feature', []), 'key'));
         $this->assertSame(1, $this->ledger()->totals(['plugin' => 'TimeReport'])['value_micro_usd']);
         $this->assertSame(2, $this->ledger()->totals(['feature' => 'TimeReport.Summary'])['value_micro_usd']);
+    }
+
+    // Ties on value and calls break on the key, whatever order the database grouped them in.
+    public function testTiesBreakOnTheKeyBeforeVendorOrPlugin(): void
+    {
+        $this->call(['vendor' => 'a', 'model' => 'zz', 'value_micro_usd' => 5]);
+        $this->call(['vendor' => 'b', 'model' => 'aa', 'value_micro_usd' => 5]);
+        $this->call(['plugin' => 'A', 'feature' => 'z.x', 'value_micro_usd' => 20]);
+        $this->call(['plugin' => 'B', 'feature' => 'a.x', 'value_micro_usd' => 20]);
+
+        $this->assertSame(['aa', 'zz'], array_slice(array_column($this->ledger()->by('model', []), 'key'), 1));
+        $this->assertSame(['a.x', 'z.x'], array_slice(array_column($this->ledger()->by('feature', []), 'key'), 0, 2));
+    }
+
+    // Keys are strings: "10" sorts before "9", as strcmp has it, not numerically.
+    public function testStringKeysSortAsStrings(): void
+    {
+        $this->call(['model' => '9', 'value_micro_usd' => 5]);
+        $this->call(['model' => '10', 'value_micro_usd' => 5]);
+
+        $this->assertSame(['10', '9'], array_column($this->ledger()->by('model', []), 'key'));
     }
 
     public function testByRefusesAnUnknownDimension(): void

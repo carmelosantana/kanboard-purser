@@ -45,29 +45,31 @@ class LedgerQuery extends Base
     }
 
     /**
-     * Priced spend per app-timezone day for the $days days ending today (or on the day before `to`), stacked by
+     * Priced spend per app-timezone day for the $days days ending on the day of $now (default: the current time), or
+     * on the day before `to` when that filter is set, stacked by
      * vendor. Every day in the window is a key, in order; a day with no spend is []. Unpriced and local calls are
      * left out: the chart shows money.
      *
      * @param array<string, mixed> $filter
      * @return array<string, array<string, int>> Y-m-d => vendor => micro-USD
      */
-    public function daily(array $filter, int $days = 90): array
+    public function daily(array $filter, int $days = 90, ?int $now = null): array
     {
         if ($days < 1 || $days > self::MAX_DAYS) {
             throw new InvalidArgumentException('Purser: days must be between 1 and '.self::MAX_DAYS);
         }
         [$where, $params] = self::where($filter);
         $tz = $this->timezone();
-        $last = isset($filter['to']) && $filter['to'] !== '' ? $filter['to'] - 1 : time();
+        $last = isset($filter['to']) && $filter['to'] !== '' ? $filter['to'] - 1 : ($now ?? time());
         $start = (new DateTimeImmutable('@'.$last))->setTimezone($tz)->setTime(0, 0)->modify('-'.($days - 1).' days');
 
         // boundaries[i] is local midnight starting day i; boundaries[$days] ends the window. Stepping by calendar day
-        // keeps 23- and 25-hour days right.
+        // keeps 23- and 25-hour days right, and setTime() again on each day keeps a skipped midnight (the zone
+        // springs forward at 00:00, as America/Santiago does) from moving every later boundary to 01:00.
         $boundaries = [];
         $out = [];
         for ($i = 0; $i <= $days; $i++) {
-            $day = $start->modify("+$i days");
+            $day = $start->modify("+$i days")->setTime(0, 0);
             $boundaries[] = $day->getTimestamp();
             if ($i < $days) {
                 $out[$day->format('Y-m-d')] = [];
@@ -77,9 +79,10 @@ class LedgerQuery extends Base
 
         $case = [];
         $caseParams = [];
-        for ($i = 0; $i < $days; $i++) {
-            $case[] = 'WHEN c.created_at < ? THEN ?';
-            array_push($caseParams, $boundaries[$i + 1], $i);
+        // Newest day first: recent rows are the most numerous and match on an early WHEN.
+        for ($i = $days - 1; $i >= 0; $i--) {
+            $case[] = 'WHEN c.created_at >= ? THEN ?';
+            array_push($caseParams, $boundaries[$i], $i);
         }
         $sql = 'SELECT d.bucket, d.vendor, SUM(d.value_micro_usd) AS value_micro_usd FROM ('
             .'SELECT CASE '.implode(' ', $case).' END AS bucket, c.vendor, c.value_micro_usd FROM purser_calls c'
@@ -128,9 +131,11 @@ class LedgerQuery extends Base
         foreach ($rows as $row) {
             $out[] = self::label($dimension, $row) + self::aggregates($row);
         }
-        // Value and calls descending, then key ascending with NULL last, then vendor or plugin.
-        usort($out, static fn (array $a, array $b): int => [$b['value_micro_usd'], $b['calls'], $b['key'] !== null, $a['key'], $a['vendor'] ?? $a['plugin'] ?? '']
-            <=> [$a['value_micro_usd'], $a['calls'], $a['key'] !== null, $b['key'], $b['vendor'] ?? $b['plugin'] ?? '']);
+        // Value and calls descending, then key ascending with NULL last, then vendor or plugin. String keys go
+        // through strcmp: <=> would compare numeric strings such as "10" and "9" as numbers.
+        usort($out, static fn (array $a, array $b): int => [$b['value_micro_usd'], $b['calls'], $b['key'] !== null] <=> [$a['value_micro_usd'], $a['calls'], $a['key'] !== null]
+            ?: self::compareKeys($a['key'], $b['key'])
+            ?: strcmp($a['vendor'] ?? $a['plugin'] ?? '', $b['vendor'] ?? $b['plugin'] ?? ''));
 
         return $out;
     }
@@ -157,6 +162,12 @@ class LedgerQuery extends Base
         uksort($out, static fn (string $a, string $b): int => [$out[$b], $a] <=> [$out[$a], $b]);
 
         return $out;
+    }
+
+    /** Ids compare as numbers, names as strings. */
+    private static function compareKeys(int|string|null $a, int|string|null $b): int
+    {
+        return is_string($a) && is_string($b) ? strcmp($a, $b) : $a <=> $b;
     }
 
     /** The application timezone (not the viewer's), so every admin sees the same days and budgets; UTC if unset or invalid. */
