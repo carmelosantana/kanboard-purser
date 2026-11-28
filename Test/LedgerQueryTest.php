@@ -226,6 +226,18 @@ class LedgerQueryTest extends Base
         $this->assertSame(['openai', 'gemini', 'xai', 'mistral'], array_column($this->ledger()->by('vendor', []), 'key'));
     }
 
+    // Same groups on every driver: MariaDB's default utf8mb4 collation would merge case variants.
+    public function testPluginAndFeatureGroupAndFilterExactly(): void
+    {
+        $this->call(['plugin' => 'TimeReport', 'feature' => 'timereport.summary', 'value_micro_usd' => 1]);
+        $this->call(['plugin' => 'timereport', 'feature' => 'TimeReport.Summary', 'value_micro_usd' => 2]);
+
+        $this->assertSame(['timereport', 'TimeReport'], array_column($this->ledger()->by('plugin', []), 'key'));
+        $this->assertSame(['TimeReport.Summary', 'timereport.summary'], array_column($this->ledger()->by('feature', []), 'key'));
+        $this->assertSame(1, $this->ledger()->totals(['plugin' => 'TimeReport'])['value_micro_usd']);
+        $this->assertSame(2, $this->ledger()->totals(['feature' => 'TimeReport.Summary'])['value_micro_usd']);
+    }
+
     public function testByRefusesAnUnknownDimension(): void
     {
         $this->expectException(InvalidArgumentException::class);
