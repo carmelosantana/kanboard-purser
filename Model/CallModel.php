@@ -1,0 +1,130 @@
+<?php
+
+namespace Kanboard\Plugin\Purser\Model;
+
+use Kanboard\Core\Base;
+use RuntimeException;
+
+/**
+ * Records one aiconnector.usage payload: resolves the vendor, finds the rate in force, prices the call, then inserts
+ * one purser_calls row and one purser_context row per category, in one transaction. Numbers and ids only: the payload
+ * carries no prompt or response text, and nothing else is read from it.
+ */
+class CallModel extends Base
+{
+    public const TABLE = 'purser_calls';
+    public const CONTEXT_TABLE = 'purser_context';
+
+    /** Column widths, in characters (VARCHAR counts characters on MariaDB utf8mb4 and Postgres). */
+    private const WIDTHS = [
+        'provider' => 32, 'profile_id' => 64, 'requested_model' => 191, 'model' => 191, 'operation' => 32,
+        'plugin' => 64, 'feature' => 64, 'request_id' => 255, 'response_id' => 255,
+    ];
+    private const CATEGORY = '/^[a-z][a-z0-9_]{0,31}\z/';
+    private const UNATTRIBUTED = 'unattributed';
+
+    /** @param array<string, mixed> $payload the frozen aiconnector.usage keys */
+    public function record(array $payload): int
+    {
+        $now = time();
+        $vendor = (new VendorResolver())->resolve((string) ($payload['provider_type'] ?? ''), (string) ($payload['base_url'] ?? ''));
+        $requested = self::text($payload['requested_model'] ?? null, 'requested_model') ?? '';
+        $model = self::text($payload['model'] ?? null, 'model');
+        $failed = (bool) ($payload['failed'] ?? false);
+        $usage = [];
+        foreach (['input', 'cache_read', 'cache_write', 'output', 'reasoning'] as $field) {
+            $usage[$field] = self::count($payload[$field] ?? null);
+        }
+
+        $rate = (new RateModel($this->container))->find($vendor, $model ?? '', $requested, $now);
+        $price = (new Pricer())->price($usage, $rate, $vendor);
+        $priced = $price['priced'] === 'priced';
+
+        $row = [
+            'created_at' => $now,
+            'source' => 'kanboard',
+            'vendor' => $vendor,
+            'provider' => self::text($payload['provider_type'] ?? null, 'provider') ?? '',
+            'profile_id' => self::text($payload['profile_id'] ?? null, 'profile_id'),
+            'requested_model' => $requested,
+            'model' => $model,
+            'operation' => self::text($payload['operation'] ?? null, 'operation') ?? '',
+            'plugin' => self::text($payload['plugin'] ?? null, 'plugin') ?? self::UNATTRIBUTED,
+            'feature' => self::text($payload['feature'] ?? null, 'feature'),
+            'user_id' => $this->existingUser(self::id($payload['user_id'] ?? null)),
+            'project_id' => self::id($payload['project_id'] ?? null),
+            'task_id' => self::id($payload['task_id'] ?? null),
+            'run_id' => self::id($payload['run_id'] ?? null),
+            'request_id' => self::text($payload['request_id'] ?? null, 'request_id'),
+            'response_id' => self::text($payload['response_id'] ?? null, 'response_id'),
+            'duration_ms' => self::count($payload['duration_ms'] ?? null),
+            'outcome' => $failed ? 'failed' : 'ok',
+            'usage_complete' => ($payload['usage_complete'] ?? false) === true ? 1 : 0,
+            'rate_id' => $priced ? $rate['id'] : null,
+            'rate_match' => $priced ? $rate['rate_match'] : null,
+            'value_micro_usd' => $price['value_micro_usd'],
+            'priced' => $price['priced'],
+        ] + $usage;
+
+        $this->db->startTransaction();
+        try {
+            $callId = $this->db->table(self::TABLE)->persist($row);
+            if ($callId === false) {
+                throw new RuntimeException('Purser: the call row was not inserted');
+            }
+            foreach (self::context($payload['context'] ?? []) as $category => $tokens) {
+                $added = $this->db->table(self::CONTEXT_TABLE)->insert(['call_id' => (int) $callId, 'category' => $category, 'est_tokens' => $tokens]);
+                if (! $added) {
+                    throw new RuntimeException('Purser: a context row was not inserted');
+                }
+            }
+            $this->db->closeTransaction();
+        } catch (\Throwable $e) {
+            $this->db->cancelTransaction();
+            throw $e;
+        }
+
+        return (int) $callId;
+    }
+
+    /** A user deleted since the call began would fail the foreign key and lose the call: store NULL instead. */
+    private function existingUser(?int $userId): ?int
+    {
+        return $userId !== null && $this->db->table('users')->eq('id', $userId)->exists() ? $userId : null;
+    }
+
+    /** A string cut to its column's width, or null. */
+    private static function text(mixed $value, string $column): ?string
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        return mb_substr($value, 0, self::WIDTHS[$column], 'UTF-8');
+    }
+
+    /** A positive id, else null. */
+    private static function id(mixed $value): ?int
+    {
+        return is_int($value) && $value > 0 ? $value : null;
+    }
+
+    /** A non-negative count, else null (null keeps "not reported" apart from 0). */
+    private static function count(mixed $value): ?int
+    {
+        return is_int($value) && $value >= 0 ? $value : null;
+    }
+
+    /** @return array<string, int> well-formed category => estimated tokens; anything else is dropped */
+    private static function context(mixed $context): array
+    {
+        $rows = [];
+        foreach (is_array($context) ? $context : [] as $category => $tokens) {
+            if (is_string($category) && preg_match(self::CATEGORY, $category) === 1 && is_int($tokens) && $tokens >= 0) {
+                $rows[$category] = $tokens;
+            }
+        }
+
+        return $rows;
+    }
+}
