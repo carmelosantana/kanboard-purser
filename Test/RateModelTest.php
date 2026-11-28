@@ -174,6 +174,17 @@ class RateModelTest extends Base
         $this->assertNull($this->rates()->find('openai', 'gpt-4%', 'gpt-4_o', self::T1 + 1), 'LIKE wildcards are literal');
     }
 
+    // Exact on every driver: MariaDB's default utf8mb4 collation is case-insensitive, SQLite's and Postgres's are not.
+    public function testFindIsCaseSensitive(): void
+    {
+        $this->rates()->add($this->rate(['model' => 'gpt-4o']));
+
+        $this->assertNull($this->rates()->find('openai', 'GPT-4o', 'GPT-4o', self::T1 + 1));
+        $this->assertNull($this->rates()->find('OpenAI', 'gpt-4o', 'gpt-4o', self::T1 + 1));
+        $this->rates()->add($this->rate(['model' => 'GPT-4o', 'input' => '7.00']));
+        $this->assertSame('7.00', $this->rates()->find('openai', 'GPT-4o', 'GPT-4o', self::T1 + 1)['input'], 'case variants are distinct versions');
+    }
+
     public function testFindIsScopedToTheVendor(): void
     {
         $this->rates()->add($this->rate(['vendor' => 'openai']));

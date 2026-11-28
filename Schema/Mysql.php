@@ -8,8 +8,8 @@ function version_1($pdo): void
 {
     $pdo->exec('CREATE TABLE IF NOT EXISTS purser_rates (
         id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-        vendor VARCHAR(191) NOT NULL,
-        model VARCHAR(191) NOT NULL,
+        vendor VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+        model VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
         input VARCHAR(32) NOT NULL,
         cache_read VARCHAR(32) NOT NULL,
         cache_write VARCHAR(32) NOT NULL,
@@ -28,11 +28,11 @@ function version_1($pdo): void
         id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
         created_at BIGINT NOT NULL,
         source VARCHAR(32) NOT NULL DEFAULT \'kanboard\',
-        vendor VARCHAR(191) NOT NULL,
+        vendor VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
         provider VARCHAR(32) NOT NULL,
         profile_id VARCHAR(64) NULL,
-        requested_model VARCHAR(191) NOT NULL,
-        model VARCHAR(191) NULL,
+        requested_model VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+        model VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL,
         operation VARCHAR(32) NOT NULL,
         plugin VARCHAR(64) NOT NULL,
         feature VARCHAR(64) NULL,
@@ -70,7 +70,7 @@ function version_1($pdo): void
 
     $pdo->exec('CREATE TABLE IF NOT EXISTS purser_budgets (
         id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-        scope VARCHAR(191) NOT NULL,
+        scope VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
         monthly_limit_micro_usd BIGINT NOT NULL,
         warn_pct_1 INT NOT NULL DEFAULT 80,
         warn_pct_2 INT NOT NULL DEFAULT 95,
