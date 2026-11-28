@@ -287,7 +287,7 @@ class PurserControllerTest extends Base
         yield 'only to: 90 days' => [['to' => '2026-11-07'], 90, ['to' => '2026-11-08']];
         yield 'one day' => [['from' => '2026-11-07', 'to' => '2026-11-07'], 1, ['from' => '2026-11-07', 'to' => '2026-11-08']];
         yield 'not a date: ignored' => [['from' => '11/01/2026', 'to' => '2026-02-30', 'vendor' => ''], 90, []];
-        yield 'backwards: one day' => [['from' => '2026-11-07', 'to' => '2026-11-01'], 1, ['from' => '2026-11-07', 'to' => '2026-11-02']];
+        yield 'backwards: swapped' => [['from' => '2026-11-07', 'to' => '2026-11-01'], 7, ['from' => '2026-11-01', 'to' => '2026-11-08']];
     }
 
     /**
@@ -302,6 +302,13 @@ class PurserControllerTest extends Base
         [, $filter, $actual] = $this->daily();
         $this->assertSame($days, $actual);
         $this->assertSame(array_map(fn (string $date): int => $this->midnight($date), $dates), $filter);
+    }
+
+    public function testABackwardsRangeIsShownSwapped(): void
+    {
+        $this->request(['from' => '2026-11-07', 'to' => '2026-11-01']);
+        $this->assertSame('2026-11-01', $this->text('//input[@name="from"]/@value'));
+        $this->assertSame('2026-11-07', $this->text('//input[@name="to"]/@value'));
     }
 
     public function testTheChartStacksPricedSpendByVendor(): void

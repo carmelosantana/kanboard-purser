@@ -62,7 +62,7 @@ class PurserController extends BaseController
 
     /**
      * Reads the GET filters. `from` and `to` are inclusive app-timezone dates (Y-m-d); `to` becomes the next local
-     * midnight, because the ledger's `to` is exclusive. A value that is not a real date is dropped. The chart spans the
+     * midnight, because the ledger's `to` is exclusive. A value that is not a real date is dropped; a backwards range is swapped. The chart spans the
      * range (at most a year); daily() ends its window on the day before `to`, or today.
      *
      * @return array{0: array<string, int|string>, 1: array<string, string>, 2: int}
@@ -73,6 +73,9 @@ class PurserController extends BaseController
         $form = [];
         $from = $this->date('from', $tz);
         $to = $this->date('to', $tz);
+        if ($from !== null && $to !== null && $to < $from) {
+            [$from, $to] = [$to, $from];
+        }
         if ($from !== null) {
             $filter['from'] = $from->getTimestamp();
             $form['from'] = $from->format('Y-m-d');
