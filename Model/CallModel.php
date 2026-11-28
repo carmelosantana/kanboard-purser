@@ -19,7 +19,7 @@ class CallModel extends Base
     /** Column widths, in characters (VARCHAR counts characters on MariaDB utf8mb4 and Postgres). */
     private const WIDTHS = [
         'provider' => 32, 'profile_id' => 64, 'requested_model' => 191, 'model' => 191, 'operation' => 32,
-        'plugin' => 64, 'feature' => 64, 'request_id' => 255, 'response_id' => 255,
+        'request_id' => 255, 'response_id' => 255,
     ];
     private const CATEGORY = '/^[a-z][a-z0-9_]{0,31}\z/';
     /** As AiConnector's UsageEmitter caps it. */
@@ -27,6 +27,13 @@ class CallModel extends Base
     /** The integer columns are 32-bit INT on MariaDB and Postgres. */
     private const INT_MAX = 2147483647;
     private const UNATTRIBUTED = 'unattributed';
+    /**
+     * AiConnector's own shapes (UsageEmitter's plugin pattern, ProviderRegistry::FEATURE_ID_PATTERN), copied so Purser
+     * loads without AiConnector. Anything else is not stored: no space can reach these columns, which matters because
+     * MariaDB's utf8mb4_bin ignores trailing spaces when it compares and groups.
+     */
+    private const PLUGIN_PATTERN = '/^[A-Za-z0-9_]{1,64}\z/';
+    private const FEATURE_PATTERN = '/^[a-z0-9][a-z0-9._-]{0,63}\z/';
 
     /** @param array<string, mixed> $payload the frozen aiconnector.usage keys */
     public function record(array $payload): int
@@ -60,8 +67,8 @@ class CallModel extends Base
             'requested_model' => $requested,
             'model' => $model,
             'operation' => self::text($payload['operation'] ?? null, 'operation') ?? '',
-            'plugin' => self::text($payload['plugin'] ?? null, 'plugin') ?? self::UNATTRIBUTED,
-            'feature' => self::text($payload['feature'] ?? null, 'feature'),
+            'plugin' => self::matching($payload['plugin'] ?? null, self::PLUGIN_PATTERN) ?? self::UNATTRIBUTED,
+            'feature' => self::matching($payload['feature'] ?? null, self::FEATURE_PATTERN),
             'user_id' => $this->existingUser(self::id($payload['user_id'] ?? null)),
             'project_id' => self::id($payload['project_id'] ?? null),
             'task_id' => self::id($payload['task_id'] ?? null),
@@ -112,6 +119,12 @@ class CallModel extends Base
         }
 
         return mb_substr($value, 0, self::WIDTHS[$column], 'UTF-8');
+    }
+
+    /** The string when it matches $pattern, else null. */
+    private static function matching(mixed $value, string $pattern): ?string
+    {
+        return is_string($value) && preg_match($pattern, $value) === 1 ? $value : null;
     }
 
     /** A positive id, else null. */

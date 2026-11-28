@@ -236,9 +236,29 @@ class UsageSubscriberTest extends Base
 
         $row = $this->pdo()->query('SELECT * FROM purser_calls WHERE id = '.$id)->fetch(PDO::FETCH_ASSOC);
         $widths = ['model' => 191, 'requested_model' => 191, 'request_id' => 255, 'response_id' => 255,
-            'profile_id' => 64, 'operation' => 32, 'provider' => 32, 'plugin' => 64, 'feature' => 64];
+            'profile_id' => 64, 'operation' => 32, 'provider' => 32];
         foreach ($widths as $column => $width) {
             $this->assertSame(str_repeat('é', $width), $row[$column], $column);
+        }
+        $this->assertSame(['unattributed', null], [$row['plugin'], $row['feature']], 'not AiConnector ids');
+    }
+
+    // plugin and feature are stored only in AiConnector's own shapes, so no stored value has a space: MariaDB's
+    // utf8mb4_bin ignores trailing spaces when it compares and groups.
+    public function testPluginAndFeatureOutsideAiConnectorsPatternsAreNotStored(): void
+    {
+        $cases = [
+            [['plugin' => 'TimeReport ', 'feature' => 'timereport.summary '], ['unattributed', null]],
+            [['plugin' => 'Time Report', 'feature' => 'Timereport.summary'], ['unattributed', null]],
+            [['plugin' => str_repeat('a', 65), 'feature' => str_repeat('a', 65)], ['unattributed', null]],
+            [['plugin' => "TimeReport\n", 'feature' => "timereport.summary\n"], ['unattributed', null]],
+            [['plugin' => 'Time_Report9', 'feature' => '9time-report.summary_x'], ['Time_Report9', '9time-report.summary_x']],
+            [['plugin' => str_repeat('a', 64), 'feature' => str_repeat('a', 64)], [str_repeat('a', 64), str_repeat('a', 64)]],
+        ];
+        foreach ($cases as [$attribution, $expected]) {
+            $id = $this->container['purserCallModel']->record($this->payload($attribution));
+            $row = $this->pdo()->query('SELECT plugin, feature FROM purser_calls WHERE id = '.$id)->fetch(PDO::FETCH_ASSOC);
+            $this->assertSame($expected, [$row['plugin'], $row['feature']], json_encode($attribution));
         }
     }
 
