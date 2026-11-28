@@ -3,6 +3,7 @@
 namespace Kanboard\Plugin\Purser\Model;
 
 use Kanboard\Core\Base;
+use LogicException;
 use RuntimeException;
 
 /**
@@ -21,11 +22,21 @@ class CallModel extends Base
         'plugin' => 64, 'feature' => 64, 'request_id' => 255, 'response_id' => 255,
     ];
     private const CATEGORY = '/^[a-z][a-z0-9_]{0,31}\z/';
+    /** As AiConnector's UsageEmitter caps it. */
+    private const CONTEXT_MAX = 16;
+    /** The integer columns are 32-bit INT on MariaDB and Postgres. */
+    private const INT_MAX = 2147483647;
     private const UNATTRIBUTED = 'unattributed';
 
     /** @param array<string, mixed> $payload the frozen aiconnector.usage keys */
     public function record(array $payload): int
     {
+        // Commit, rollback and PicoDb's rollback on any SQL error act on the whole connection: inside a caller's
+        // transaction they would commit or erase the caller's work. Refuse before any query.
+        if ($this->db->getConnection()->inTransaction()) {
+            throw new LogicException('CallModel::record() must not run inside a database transaction.');
+        }
+
         $now = time();
         $vendor = (new VendorResolver())->resolve((string) ($payload['provider_type'] ?? ''), (string) ($payload['base_url'] ?? ''));
         $requested = self::text($payload['requested_model'] ?? null, 'requested_model') ?? '';
@@ -106,21 +117,25 @@ class CallModel extends Base
     /** A positive id, else null. */
     private static function id(mixed $value): ?int
     {
-        return is_int($value) && $value > 0 ? $value : null;
+        return is_int($value) && $value > 0 && $value <= self::INT_MAX ? $value : null;
     }
 
-    /** A non-negative count, else null (null keeps "not reported" apart from 0). */
+    /** A non-negative count that fits the column, else null (null keeps "not reported" apart from 0). */
     private static function count(mixed $value): ?int
     {
-        return is_int($value) && $value >= 0 ? $value : null;
+        return is_int($value) && $value >= 0 && $value <= self::INT_MAX ? $value : null;
     }
 
-    /** @return array<string, int> well-formed category => estimated tokens; anything else is dropped */
+    /** @return array<string, int> the first CONTEXT_MAX well-formed category => estimated tokens; anything else is dropped */
     private static function context(mixed $context): array
     {
         $rows = [];
         foreach (is_array($context) ? $context : [] as $category => $tokens) {
-            if (is_string($category) && preg_match(self::CATEGORY, $category) === 1 && is_int($tokens) && $tokens >= 0) {
+            if (count($rows) === self::CONTEXT_MAX) {
+                break;
+            }
+            $tokens = self::count($tokens);
+            if (is_string($category) && preg_match(self::CATEGORY, $category) === 1 && $tokens !== null) {
                 $rows[$category] = $tokens;
             }
         }

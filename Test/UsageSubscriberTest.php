@@ -231,15 +231,86 @@ class UsageSubscriberTest extends Base
         $long = str_repeat('é', 300);
         $id = $this->container['purserCallModel']->record($this->payload([
             'model' => $long, 'requested_model' => $long, 'request_id' => $long, 'response_id' => $long,
-            'profile_id' => $long, 'operation' => $long, 'provider_type' => $long, 'plugin' => $long,
+            'profile_id' => $long, 'operation' => $long, 'provider_type' => $long, 'plugin' => $long, 'feature' => $long,
         ]));
 
         $row = $this->pdo()->query('SELECT * FROM purser_calls WHERE id = '.$id)->fetch(PDO::FETCH_ASSOC);
         $widths = ['model' => 191, 'requested_model' => 191, 'request_id' => 255, 'response_id' => 255,
-            'profile_id' => 64, 'operation' => 32, 'provider' => 32, 'plugin' => 64];
+            'profile_id' => 64, 'operation' => 32, 'provider' => 32, 'plugin' => 64, 'feature' => 64];
         foreach ($widths as $column => $width) {
             $this->assertSame(str_repeat('é', $width), $row[$column], $column);
         }
+    }
+
+    // record() commits and rolls back on its own connection, and any SQL error rolls the whole connection back:
+    // inside a caller's transaction it would commit or erase the caller's work. It refuses before any query.
+    // Mutation that fails it: removing the inTransaction() guard.
+    public function testRecordRefusesToRunInsideACallersTransaction(): void
+    {
+        $pdo = $this->pdo();
+        $pdo->beginTransaction();
+        $pdo->exec("INSERT INTO users (username) VALUES ('caller')");
+
+        $this->dispatch($this->payload());
+
+        $this->assertTrue($pdo->inTransaction(), 'the caller still owns its transaction');
+        $pdo->commit();
+        $this->assertSame(1, (int) $pdo->query("SELECT COUNT(*) FROM users WHERE username = 'caller'")->fetchColumn());
+        $this->assertSame([], $this->calls());
+        $this->assertSame(['error: [Purser] usage not recorded: LogicException'], $this->logged);
+    }
+
+    // The integer columns are 32-bit INT: a larger figure is stored as NULL ("not reported"), never an insert error.
+    public function testIntegersAboveInt32AreStoredAsNull(): void
+    {
+        $max = 2147483647;
+        $userId = (int) $this->container['userModel']->create(['username' => 'spender']);
+        $fields = ['input', 'cache_read', 'cache_write', 'output', 'reasoning', 'duration_ms', 'project_id', 'task_id', 'run_id'];
+
+        $this->dispatch($this->payload(array_fill_keys($fields, $max) + ['user_id' => $userId, 'context' => ['message' => $max]]));
+        $this->dispatch($this->payload(array_fill_keys($fields, $max + 1) + ['user_id' => $max + 1, 'context' => ['message' => $max + 1, 'tools' => 3]]));
+
+        [$fits, $over] = $this->calls();
+        foreach ($fields as $field) {
+            $this->assertSame((string) $max, (string) $fits[$field], $field);
+            $this->assertNull($over[$field], $field);
+        }
+        $this->assertNull($over['user_id']);
+        $context = $this->pdo()->query('SELECT call_id, category, est_tokens FROM purser_context ORDER BY call_id, category')->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertSame(
+            [[(string) $fits['id'], 'message', (string) $max], [(string) $over['id'], 'tools', '3']],
+            array_map(static fn ($r) => [(string) $r['call_id'], $r['category'], (string) $r['est_tokens']], $context),
+            'an over-large estimate is dropped (est_tokens is NOT NULL)',
+        );
+    }
+
+    // As AiConnector caps it: the first 16 well-formed categories.
+    public function testContextIsCappedAtSixteenEntries(): void
+    {
+        $context = [];
+        foreach (range(1, 20) as $i) {
+            $context['cat_'.str_pad((string) $i, 2, '0', STR_PAD_LEFT)] = $i;
+        }
+        $this->dispatch($this->payload(['context' => $context]));
+
+        $categories = $this->pdo()->query('SELECT category FROM purser_context ORDER BY category')->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertSame(array_slice(array_keys($context), 0, 16), $categories);
+    }
+
+    // A rate version that starts after the call never prices it.
+    public function testAFutureRateLeavesTheCallUnpriced(): void
+    {
+        $this->container['purserRateModel']->add([
+            'vendor' => 'anthropic', 'model' => 'claude-sonnet-5-5', 'input' => '3.00', 'cache_read' => '0.30',
+            'cache_write' => '3.75', 'output' => '15.00', 'effective_from' => time() + 3600, 'source_url' => 'https://www.anthropic.com/pricing',
+        ]);
+
+        $this->dispatch($this->payload());
+
+        $row = $this->calls()[0];
+        $this->assertSame('unpriced', $row['priced']);
+        $this->assertNull($row['value_micro_usd']);
+        $this->assertNull($row['rate_id']);
     }
 
     // A user removed since the call started is stored as NULL, not a foreign-key failure that loses the call.
