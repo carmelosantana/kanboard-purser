@@ -57,6 +57,7 @@ function version_1($pdo): void
     )');
     $pdo->exec('CREATE INDEX IF NOT EXISTS purser_calls_created_idx ON purser_calls(created_at)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS purser_calls_vendor_model_idx ON purser_calls(vendor, model)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS purser_calls_priced_idx ON purser_calls(priced)');
 
     $pdo->exec('CREATE TABLE IF NOT EXISTS purser_context (
         call_id INTEGER NOT NULL REFERENCES purser_calls(id) ON DELETE CASCADE,

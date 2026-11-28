@@ -56,6 +56,7 @@ function version_1($pdo): void
         priced VARCHAR(16) NOT NULL,
         INDEX purser_calls_created_idx (created_at),
         INDEX purser_calls_vendor_model_idx (vendor, model),
+        INDEX purser_calls_priced_idx (priced),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB CHARSET=utf8mb4');
 

@@ -205,12 +205,13 @@ class SchemaTest extends Base
         $this->assertNull($rows[0]['user_id']);
     }
 
-    // The ledger's two hot paths: date ranges and per-model rate lookups.
-    public function testCallsAreIndexedByTimeAndByVendorModel(): void
+    // The ledger's hot paths: date ranges, per-model rate lookups, and Reprice's scan for unpriced rows.
+    public function testCallsAreIndexedByTimeVendorModelAndPriced(): void
     {
         $indexes = array_values($this->indexColumns('purser_calls'));
         $this->assertContains(['created_at'], $indexes);
         $this->assertContains(['vendor', 'model'], $indexes);
+        $this->assertContains(['priced'], $indexes);
     }
 
     /** @param array<string, mixed> $row */
