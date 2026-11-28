@@ -350,7 +350,7 @@ class UsageSubscriberTest extends Base
     }
 
     // Degrade: Purser loads with AiConnector absent. It listens on the event name as a string and never
-    // references an AiConnector class.
+    // references an AiConnector class; only the probe names one, as a string.
     public function testPurserNeedsNoAiConnectorClass(): void
     {
         $this->assertTrue($this->container['dispatcher']->hasListeners('aiconnector.usage'));
@@ -362,7 +362,12 @@ class UsageSubscriberTest extends Base
             if ($file->getExtension() !== 'php' || str_starts_with($path, $root.'/Test/')) {
                 continue;
             }
-            $this->assertStringNotContainsString('Plugin\\AiConnector', file_get_contents($path), $path);
+            $code = file_get_contents($path);
+            if (str_ends_with($path, '/Model/AiConnectorProbe.php')) {
+                // The probe names the registry in a string for class_exists(); its code still references nothing.
+                $code = implode('', array_map(static fn ($t) => is_array($t) && $t[0] === T_CONSTANT_ENCAPSED_STRING ? "''" : (is_array($t) ? $t[1] : $t), token_get_all($code)));
+            }
+            $this->assertStringNotContainsString('Plugin\\AiConnector', $code, $path);
         }
     }
 }

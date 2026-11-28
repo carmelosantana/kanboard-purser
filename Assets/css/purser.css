@@ -1,0 +1,154 @@
+/* Purser panel. Colours are Harbor tokens with Kanboard core fallbacks; layout only, no theme selectors. */
+
+.purser-note {
+    margin-bottom: var(--space-4, 1rem);
+}
+
+.purser-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: var(--space-3, .75rem);
+    margin-bottom: var(--space-4, 1rem);
+}
+
+.purser-card {
+    display: grid;
+    gap: var(--space-1, .25rem);
+    padding: var(--space-3, .75rem);
+    border: 1px solid var(--border, var(--panel-border-color));
+    border-radius: var(--radius-lg, .5rem);
+    background: var(--card, var(--panel-background-color));
+}
+
+.purser-card > span,
+.purser-card > small {
+    color: var(--muted-foreground, var(--color-medium));
+}
+
+.purser-card > strong {
+    font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.purser-card[data-level="warn80"] {
+    border-color: var(--warning, var(--alert-border-color-default));
+}
+
+.purser-card[data-level="warn80"] > strong {
+    color: var(--warning, var(--alert-color-default));
+}
+
+.purser-card[data-level="warn95"] {
+    border-color: var(--destructive, var(--alert-border-color-error));
+}
+
+.purser-card[data-level="warn95"] > strong {
+    color: var(--destructive-text, var(--alert-color-error));
+}
+
+.purser-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-2, .5rem) var(--space-3, .75rem);
+    margin-bottom: var(--space-4, 1rem);
+}
+
+.purser-filters label {
+    display: grid;
+    gap: var(--space-1, .25rem);
+}
+
+.purser-filters select {
+    max-width: 14rem;
+}
+
+.purser-chart {
+    margin: 0 0 var(--space-4, 1rem);
+    padding: var(--space-3, .75rem);
+    border: 1px solid var(--border, var(--panel-border-color));
+    border-radius: var(--radius-lg, .5rem);
+    background: var(--card, var(--panel-background-color));
+}
+
+.purser-chart figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2, .5rem);
+    margin-bottom: var(--space-2, .5rem);
+}
+
+.purser-chart output {
+    color: var(--muted-foreground, var(--color-medium));
+    font-variant-numeric: tabular-nums;
+}
+
+.purser-chart svg {
+    display: block;
+    width: 100%;
+    height: 10rem;
+    border-bottom: 1px solid var(--border, var(--table-border-color));
+}
+
+.purser-chart-hit {
+    fill: transparent;
+}
+
+.purser-chart g:hover .purser-chart-hit,
+.purser-chart g[data-active] .purser-chart-hit {
+    fill: var(--muted, var(--table-nth-background-color));
+}
+
+.purser-chart [data-series],
+.purser-swatch[data-series] {
+    fill: var(--purser-series);
+    background: var(--purser-series);
+}
+
+.purser [data-series="1"] { --purser-series: var(--chart-1, var(--color-primary)); }
+.purser [data-series="2"] { --purser-series: var(--chart-2, var(--alert-color-error)); }
+.purser [data-series="3"] { --purser-series: var(--chart-3, var(--alert-color-success)); }
+.purser [data-series="4"] { --purser-series: var(--chart-4, var(--alert-color-default)); }
+.purser [data-series="5"] { --purser-series: var(--chart-5, var(--alert-color-info)); }
+
+.purser-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1, .25rem) var(--space-3, .75rem);
+    margin-top: var(--space-2, .5rem);
+    list-style: none;
+}
+
+.purser-swatch {
+    display: inline-block;
+    width: .75em;
+    height: .75em;
+    margin-right: var(--space-1, .25rem);
+    border-radius: var(--radius-sm, .125rem);
+}
+
+.purser-tables {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+    gap: var(--space-4, 1rem);
+}
+
+.purser-scroll {
+    overflow-x: auto;
+}
+
+.purser-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.purser-sub > th {
+    padding-left: var(--space-6, 1.5rem);
+    font-weight: normal;
+}
+
+.purser-empty {
+    color: var(--muted-foreground, var(--color-medium));
+}

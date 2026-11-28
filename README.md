@@ -18,6 +18,12 @@ Without AiConnector 1.7.0, Purser installs and records nothing.
 Place the plugin in Kanboard's `plugins/Purser` directory, or install it from ModMenu. Kanboard creates Purser's tables
 on the next page load.
 
+## Usage
+
+Admins open **Purser** from the user menu (`/purser`). The cards cover the current month in the application timezone;
+the chart, tables and context breakdown follow the filters. The chart spans the chosen date range, up to a year, or
+the last 90 days. Unpriced calls (no rate for the model yet) are counted, never shown as $0.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

@@ -3,8 +3,13 @@
 namespace Kanboard\Plugin\Purser;
 
 use Kanboard\Core\Plugin\Base;
+use Kanboard\Core\Security\Role;
 use Kanboard\Event\GenericEvent;
+use Kanboard\Plugin\Purser\Helper\PurserHelper;
+use Kanboard\Plugin\Purser\Model\AiConnectorProbe;
+use Kanboard\Plugin\Purser\Model\BudgetModel;
 use Kanboard\Plugin\Purser\Model\CallModel;
+use Kanboard\Plugin\Purser\Model\LedgerQuery;
 use Kanboard\Plugin\Purser\Model\RateModel;
 use Kanboard\Plugin\Purser\Subscriber\UsageSubscriber;
 
@@ -14,6 +19,9 @@ class Plugin extends Base
     {
         $this->container['purserRateModel'] = static fn ($c) => new RateModel($c);
         $this->container['purserCallModel'] = static fn ($c) => new CallModel($c);
+        $this->container['purserLedgerQuery'] = static fn ($c) => new LedgerQuery($c);
+        $this->container['purserBudgetModel'] = static fn ($c) => new BudgetModel($c);
+        $this->container['purserAiConnectorProbe'] = static fn () => new AiConnectorProbe();
 
         $container = $this->container;
         $this->dispatcher->addListener(UsageSubscriber::EVENT, static function ($event) use ($container): void {
@@ -21,6 +29,22 @@ class Plugin extends Base
                 (new UsageSubscriber($container))->onUsage($event);
             }
         });
+
+        $this->applicationAccessMap->add('PanelController', '*', Role::APP_ADMIN);
+        $this->route->addRoute('purser', 'PanelController', 'index', 'Purser');
+        $this->helper->register('purser', PurserHelper::class);
+        $this->hook->on('template:header:dropdown', ['template' => 'Purser:header/dropdown']);
+        // Harbor's stat tiles, on Purser's pages only.
+        $this->hook->on('kit:modules', static fn (string $controller, ?string $plugin): array => strcasecmp((string) $plugin, 'Purser') === 0 ? ['charts'] : []);
+    }
+
+    /** CSS and JS load on Purser's own routes only (Harbor D9). */
+    public function onStartup(): void
+    {
+        if (strcasecmp($this->router->getPlugin(), 'Purser') === 0) {
+            $this->hook->on('template:layout:css', ['template' => 'plugins/Purser/Assets/css/purser.css']);
+            $this->hook->on('template:layout:js', ['template' => 'plugins/Purser/Assets/js/purser.js']);
+        }
     }
 
     public function getPluginName(): string
