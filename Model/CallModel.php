@@ -105,6 +105,62 @@ class CallModel extends Base
         return (int) $callId;
     }
 
+    /**
+     * Prices the calls stored as unpriced, each with the rate version in force at its own created_at, and returns
+     * how many it priced. Calls that still have no rate stay unpriced; priced and local calls are never read or
+     * written, so a priced call keeps the version it was priced with.
+     */
+    public function repriceUnpriced(): int
+    {
+        // As in record(): the transaction below would commit or roll back a caller's work.
+        if ($this->db->getConnection()->inTransaction()) {
+            throw new LogicException('CallModel::repriceUnpriced() must not run inside a database transaction.');
+        }
+
+        $rows = $this->db->table(self::TABLE)
+            ->columns('id', 'created_at', 'vendor', 'requested_model', 'model', 'input', 'cache_read', 'cache_write', 'output', 'reasoning')
+            ->eq('priced', 'unpriced')
+            ->asc('id')
+            ->findAll();
+
+        $rates = new RateModel($this->container);
+        $pricer = new Pricer();
+        $updates = [];
+        foreach ($rows as $row) {
+            $usage = [];
+            foreach (['input', 'cache_read', 'cache_write', 'output', 'reasoning'] as $field) {
+                $usage[$field] = $row[$field] === null ? null : (int) $row[$field];
+            }
+            $vendor = (string) $row['vendor'];
+            $rate = $rates->find($vendor, (string) ($row['model'] ?? ''), (string) $row['requested_model'], (int) $row['created_at']);
+            $price = $pricer->price($usage, $rate, $vendor);
+            if ($price['priced'] === 'priced') {
+                $updates[(int) $row['id']] = [
+                    'priced' => 'priced', 'value_micro_usd' => $price['value_micro_usd'],
+                    'rate_id' => $rate['id'], 'rate_match' => $rate['rate_match'],
+                ];
+            }
+        }
+        if ($updates === []) {
+            return 0;
+        }
+
+        $this->db->startTransaction();
+        try {
+            foreach ($updates as $id => $values) {
+                if (! $this->db->table(self::TABLE)->eq('id', $id)->update($values)) {
+                    throw new RuntimeException('Purser: an unpriced call was not repriced');
+                }
+            }
+            $this->db->closeTransaction();
+        } catch (\Throwable $e) {
+            $this->db->cancelTransaction();
+            throw $e;
+        }
+
+        return count($updates);
+    }
+
     /** A user deleted since the call began would fail the foreign key and lose the call: store NULL instead. */
     private function existingUser(?int $userId): ?int
     {
