@@ -1,5 +1,5 @@
 <form class="purser-filters" method="get" action="<?= $this->url->dir() ?>" role="search" aria-label="<?= t('Filters') ?>">
-    <input type="hidden" name="controller" value="PanelController">
+    <input type="hidden" name="controller" value="PurserController">
     <input type="hidden" name="action" value="index">
     <input type="hidden" name="plugin" value="Purser">
     <label><?= t('From') ?> <input type="date" name="from" value="<?= $this->text->e($form['from'] ?? '') ?>"></label>
@@ -16,5 +16,5 @@
         </label>
     <?php endforeach ?>
     <button type="submit" class="btn btn-blue"><?= t('Filter') ?></button>
-    <?= $this->url->link(t('Reset'), 'PanelController', 'index', ['plugin' => 'Purser']) ?>
+    <?= $this->url->link(t('Reset'), 'PurserController', 'index', ['plugin' => 'Purser']) ?>
 </form>

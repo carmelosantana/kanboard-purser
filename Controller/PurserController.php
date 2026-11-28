@@ -11,7 +11,7 @@ use Kanboard\Plugin\Purser\Model\LedgerQuery;
  * The admin panel (the application ACL in Plugin.php makes it admin-only). Cards are month to date and unfiltered, so
  * they line up with the budgets; the chart, tables and context breakdown follow the filters. Days are app-timezone days.
  */
-class PanelController extends BaseController
+class PurserController extends BaseController
 {
     private const DEFAULT_DAYS = 90;
     private const MAX_DAYS = 366;

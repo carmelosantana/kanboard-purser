@@ -30,8 +30,8 @@ class Plugin extends Base
             }
         });
 
-        $this->applicationAccessMap->add('PanelController', '*', Role::APP_ADMIN);
-        $this->route->addRoute('purser', 'PanelController', 'index', 'Purser');
+        $this->applicationAccessMap->add('PurserController', '*', Role::APP_ADMIN);
+        $this->route->addRoute('purser', 'PurserController', 'index', 'Purser');
         $this->helper->register('purser', PurserHelper::class);
         $this->hook->on('template:header:dropdown', ['template' => 'Purser:header/dropdown']);
         // Harbor's stat tiles, on Purser's pages only.

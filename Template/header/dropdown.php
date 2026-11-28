@@ -1,5 +1,5 @@
-<?php if ($this->user->hasAccess('PanelController', 'index')): ?>
+<?php if ($this->user->hasAccess('PurserController', 'index')): ?>
 <li>
-    <?= $this->url->icon('money', t('Purser'), 'PanelController', 'index', ['plugin' => 'Purser']) ?>
+    <?= $this->url->icon('money', t('Purser'), 'PurserController', 'index', ['plugin' => 'Purser']) ?>
 </li>
 <?php endif ?>

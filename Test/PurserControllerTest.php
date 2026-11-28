@@ -63,7 +63,7 @@ class RegistryWithUsageEvent
 }
 
 // The admin panel: month-to-date cards, a daily chart, tables per dimension, filters and the degrade note.
-class PanelControllerTest extends Base
+class PurserControllerTest extends Base
 {
     private const TZ = 'America/New_York';
 
@@ -106,7 +106,7 @@ class PanelControllerTest extends Base
         $this->status = 0;
         $this->container['request'] = new Request($this->container, [
             'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/index.php', 'SCRIPT_NAME' => '/index.php',
-        ], $query + ['plugin' => 'Purser', 'controller' => 'PanelController', 'action' => 'index']);
+        ], $query + ['plugin' => 'Purser', 'controller' => 'PurserController', 'action' => 'index']);
         $this->container['router']->dispatch();
 
         // The real application ACL and 403 handling, from an authenticated session.
@@ -414,10 +414,10 @@ class PanelControllerTest extends Base
     public function testKitChartsModuleIsRequestedOnlyForPurser(): void
     {
         $modules = [];
-        $this->container['hook']->merge('kit:modules', $modules, ['PanelController', 'Purser']);
+        $this->container['hook']->merge('kit:modules', $modules, ['PurserController', 'Purser']);
         $this->assertSame(['charts'], $modules);
         $modules = [];
-        $this->container['hook']->merge('kit:modules', $modules, ['PanelController', 'Other']);
+        $this->container['hook']->merge('kit:modules', $modules, ['PurserController', 'Other']);
         $this->assertSame([], $modules);
     }
 
