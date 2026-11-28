@@ -28,7 +28,7 @@ $summary = t('%s from %s to %s', $this->purser->money($total), reset($dates), en
             }
             $detail = $date.': '.$this->purser->money($dayTotal).($detail === [] ? '' : ' ('.implode(', ', $detail).')');
             ?>
-            <g data-date="<?= $date ?>" data-total="<?= $this->text->e($this->purser->money($dayTotal)) ?>" data-detail="<?= $this->text->e($detail) ?>">
+            <g data-date="<?= $this->text->e($date) ?>" data-total="<?= $this->text->e($this->purser->money($dayTotal)) ?>" data-detail="<?= $this->text->e($detail) ?>">
                 <title><?= $this->text->e($detail) ?></title>
                 <rect class="purser-chart-hit" x="<?= $x ?>" y="0" width="1" height="100"></rect>
                 <?php $y = 100.0; foreach ($day as $vendor => $value): ?>

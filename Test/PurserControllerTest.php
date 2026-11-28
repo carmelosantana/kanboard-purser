@@ -332,6 +332,42 @@ class PurserControllerTest extends Base
         $this->assertSame('30%', $this->text('//table[@data-purser-context]//tr[@data-key="system"]/td[@data-col="share"]'));
     }
 
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function xssQueries(): iterable
+    {
+        yield 'unfiltered' => [[]];
+        yield 'filtered on the payload' => [['vendor' => 'custom:'.self::XSS, 'ai_plugin' => self::XSS, 'feature' => self::XSS]];
+    }
+
+    private const XSS = '"><img src=x onerror=alert(1)>';
+
+    /**
+     * Every stored string reaches the page escaped. Rows go straight into the tables: CallModel would refuse these
+     * plugin and feature ids, but the panel must not trust that it did.
+     *
+     * @dataProvider xssQueries
+     * @param array<string, string> $query
+     */
+    public function testStoredStringsAreEscaped(array $query): void
+    {
+        $project = $this->container['projectModel']->create(['name' => self::XSS]);
+        $user = $this->container['userModel']->create(['username' => 'xss', 'name' => self::XSS]);
+        $this->call(['vendor' => 'custom:'.self::XSS, 'model' => self::XSS, 'requested_model' => self::XSS, 'plugin' => self::XSS,
+            'feature' => self::XSS, 'project_id' => $project, 'user_id' => $user]);
+        $id = (int) $this->container['db']->getLastId();
+        $this->container['db']->table('purser_context')->insert(['call_id' => $id, 'category' => self::XSS, 'est_tokens' => 10]);
+        $this->assertNotFalse($this->container['db']->table('purser_budgets')->persist(['scope' => 'custom:'.self::XSS, 'monthly_limit_micro_usd' => 10]));
+
+        $this->request($query);
+        $this->assertSame(200, $this->status);
+        $this->assertStringNotContainsString('<img', $this->html);
+        $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $this->html);
+        foreach (['vendor', 'model', 'plugin', 'project', 'user'] as $dimension) {
+            $this->assertStringContainsString(self::XSS, $this->text('//table[@data-dimension="'.$dimension.'"]//tbody'), $dimension);
+        }
+        $this->assertStringContainsString(self::XSS, $this->text('//table[@data-purser-context]//tbody'));
+    }
+
     /** @return iterable<string, array{string, bool}> */
     public static function connectors(): iterable
     {
