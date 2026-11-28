@@ -1,0 +1,22 @@
+{
+    "name": "Purser",
+    "description": "An admin ledger of the AI calls Kanboard makes: tokens, versioned rates, cost and soft monthly budgets.",
+    "version": "1.0.0",
+    "author": "Carmelo Santana",
+    "homepage": "https://github.com/carmelosantana/kanboard-purser",
+    "license": "MIT",
+    "kanboard_version": ">=1.2.47",
+    "php_version": ">=8.4",
+    "recommends": [
+        {
+            "plugin": "AiConnector",
+            "min_version": "1.7.0",
+            "reason": "records Kanboard's own AI calls"
+        },
+        {
+            "plugin": "Harbor",
+            "min_version": "2.0.0",
+            "reason": "tokens and theme for the Purser pages"
+        }
+    ]
+}
