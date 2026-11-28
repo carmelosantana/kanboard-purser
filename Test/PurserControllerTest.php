@@ -359,6 +359,17 @@ class PurserControllerTest extends Base
         $this->assertSame(90.0, $this->xpath()->evaluate('count(//*[@data-purser-chart]//*[@data-date])'));
     }
 
+    public function testChartDaysAreReachableByKeyboard(): void
+    {
+        $this->request();
+        $this->assertSame(90.0, $this->xpath()->evaluate('count(//*[@data-purser-chart]//*[@data-date][@tabindex="0"][@aria-label])'));
+
+        $js = (string) file_get_contents(__DIR__.'/../Assets/js/purser.js');
+        $this->assertMatchesRegularExpression("/addEventListener\\('focusin'/", $js, 'focus updates the readout');
+        $this->assertMatchesRegularExpression("/addEventListener\\('focusout'/", $js, 'leaving the chart resets it');
+        $this->assertMatchesRegularExpression('/g:focus-visible/', (string) file_get_contents(__DIR__.'/../Assets/css/purser.css'));
+    }
+
     public function testContextBreakdownCoversTheFilteredCalls(): void
     {
         $this->call();

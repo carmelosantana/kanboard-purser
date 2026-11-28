@@ -95,7 +95,18 @@
     fill: transparent;
 }
 
+.purser-chart g:focus {
+    outline: none;
+}
+
+.purser-chart g:focus-visible .purser-chart-hit {
+    stroke: var(--ring, var(--input-focus-border-color));
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+}
+
 .purser-chart g:hover .purser-chart-hit,
+.purser-chart g:focus-visible .purser-chart-hit,
 .purser-chart g[data-active] .purser-chart-hit {
     fill: var(--muted, var(--table-nth-background-color));
 }
