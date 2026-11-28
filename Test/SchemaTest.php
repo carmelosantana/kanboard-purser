@@ -141,6 +141,51 @@ class SchemaTest extends Base
         $this->assertSame($vendor, $this->pdo()->query('SELECT scope FROM purser_budgets WHERE id = '.$budgetId)->fetchColumn());
     }
 
+    // A rate version is identified by vendor, model and effective_from (importSeed relies on it).
+    // Mutation that fails it: dropping the UNIQUE on purser_rates.
+    public function testDuplicateRateVersionIsRefused(): void
+    {
+        $rate = [
+            'vendor' => 'openai', 'model' => 'gpt-4o', 'input' => '2.50', 'cache_read' => '1.25', 'cache_write' => '0',
+            'output' => '10.00', 'effective_from' => 1_790_000_000, 'source_url' => 'https://openai.com/api/pricing/', 'created_at' => 1,
+        ];
+        $this->insert('purser_rates', $rate);
+        $this->insert('purser_rates', ['effective_from' => 1_790_000_001] + $rate);
+
+        $this->expectException(PDOException::class);
+        $this->insert('purser_rates', ['input' => '9.99'] + $rate);
+    }
+
+    // One budget per scope. Mutation that fails it: dropping the UNIQUE on purser_budgets.scope.
+    public function testDuplicateBudgetScopeIsRefused(): void
+    {
+        $this->insert('purser_budgets', ['scope' => 'all', 'monthly_limit_micro_usd' => 1]);
+        $this->insert('purser_budgets', ['scope' => 'openai', 'monthly_limit_micro_usd' => 1]);
+
+        $this->expectException(PDOException::class);
+        $this->insert('purser_budgets', ['scope' => 'all', 'monthly_limit_micro_usd' => 2]);
+    }
+
+    // Context rows belong to their call. Mutation that fails it: no ON DELETE CASCADE on purser_context.call_id.
+    public function testDeletingACallRemovesItsContext(): void
+    {
+        $call = [
+            'created_at' => 1_800_000_000, 'vendor' => 'openai', 'provider' => 'openai', 'requested_model' => 'gpt-4o',
+            'operation' => 'chat', 'plugin' => 'AgentChat', 'outcome' => 'ok', 'usage_complete' => 1, 'priced' => 'unpriced',
+        ];
+        $gone = $this->insert('purser_calls', $call);
+        $kept = $this->insert('purser_calls', $call);
+        foreach ([$gone, $kept] as $callId) {
+            $this->insert('purser_context', ['call_id' => $callId, 'category' => 'history', 'est_tokens' => 10], false);
+            $this->insert('purser_context', ['call_id' => $callId, 'category' => 'message', 'est_tokens' => 5], false);
+        }
+
+        $this->pdo()->prepare('DELETE FROM purser_calls WHERE id = ?')->execute([$gone]);
+
+        $left = $this->pdo()->query('SELECT call_id FROM purser_context')->fetchAll(PDO::FETCH_COLUMN);
+        $this->assertSame([(string) $kept, (string) $kept], array_map('strval', $left));
+    }
+
     // The ledger outlives the person: deleting a user keeps their calls and clears user_id.
     // Mutation that fails it: ON DELETE CASCADE instead of SET NULL (the row disappears).
     public function testDeletingTheUserSetsUserIdNull(): void
