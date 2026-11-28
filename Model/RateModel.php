@@ -31,8 +31,27 @@ class RateModel extends Base
      */
     public function add(array $rate): int
     {
+        $row = self::row($rate);
+        $id = $this->db->table(self::TABLE)->persist($row);
+        if ($id === false) {
+            // PicoDb reports a duplicate key as false, not an exception.
+            throw new RuntimeException('Purser: a rate version for that vendor, model and effective_from already exists');
+        }
+
+        return (int) $id;
+    }
+
+    /**
+     * The validated row add() inserts.
+     *
+     * @param array<string, mixed> $rate
+     * @return array<string, mixed>
+     * @throws InvalidArgumentException
+     */
+    private static function row(array $rate): array
+    {
         $row = [
-            'vendor' => self::text($rate, 'vendor', 191),
+            'vendor' => self::vendor($rate),
             'model' => self::text($rate, 'model', 191),
             'threshold_tokens' => self::positiveIntOrNull($rate['threshold_tokens'] ?? null, 'threshold_tokens'),
             'effective_from' => self::timestamp($rate['effective_from'] ?? null, 'effective_from'),
@@ -46,8 +65,12 @@ class RateModel extends Base
         foreach (self::ABOVE_RATES as $column) {
             $row[$column] = ($rate[$column] ?? null) === null ? null : self::decimal($rate[$column], $column);
         }
+        $longContext = array_filter([$row['threshold_tokens'], $row['input_above'], $row['output_above']], static fn ($v) => $v !== null);
+        if (count($longContext) !== 0 && count($longContext) !== 3) {
+            throw new InvalidArgumentException('Purser: threshold_tokens, input_above and output_above are all set or all null');
+        }
 
-        return (int) $this->db->table(self::TABLE)->persist($row);
+        return $row;
     }
 
     /**
@@ -121,11 +144,22 @@ class RateModel extends Base
     }
 
     /** @param array<string, mixed> $rate */
+    private static function vendor(array $rate): string
+    {
+        $vendor = self::text($rate, 'vendor', 191);
+        if (! VendorResolver::isVendor($vendor)) {
+            throw new InvalidArgumentException('Purser: vendor must be a known vendor id or custom:<host>[:<port>]');
+        }
+
+        return $vendor;
+    }
+
+    /** @param array<string, mixed> $rate */
     private static function text(array $rate, string $field, int $max): string
     {
         $value = $rate[$field] ?? null;
-        if (! is_string($value) || trim($value) === '' || strlen($value) > $max) {
-            throw new InvalidArgumentException("Purser: $field must be a non-empty string of at most $max bytes");
+        if (! is_string($value) || $value === '' || trim($value) !== $value || strlen($value) > $max) {
+            throw new InvalidArgumentException("Purser: $field must be a non-empty, unpadded string of at most $max bytes");
         }
 
         return $value;

@@ -2,6 +2,7 @@
 
 use Kanboard\Core\Plugin\Loader;
 use Kanboard\Plugin\Purser\Model\RateModel;
+use Kanboard\Plugin\Purser\Model\VendorResolver;
 use KanboardTests\units\Base;
 
 // Rates are immutable versions: add() only inserts, find() picks the version in force at call time.
@@ -19,6 +20,11 @@ class RateModelTest extends Base
     private function rates(): RateModel
     {
         return new RateModel($this->container);
+    }
+
+    private function rateCount(): int
+    {
+        return (int) $this->container['db']->getConnection()->query('SELECT COUNT(*) FROM purser_rates')->fetchColumn();
     }
 
     /** @param array<string, mixed> $overrides */
@@ -66,6 +72,66 @@ class RateModelTest extends Base
             }
         }
         $this->assertSame(0, (int) $this->container['db']->getConnection()->query('SELECT COUNT(*) FROM purser_rates')->fetchColumn());
+    }
+
+    // Long-context pricing is threshold_tokens with both above-rates, or none of them.
+    // Mutation that fails it: no all-or-none check.
+    public function testAddRefusesHalfFilledLongContextRates(): void
+    {
+        $full = ['threshold_tokens' => 200000, 'input_above' => '6.00', 'output_above' => '22.50'];
+        $shapes = [];
+        foreach ([['threshold_tokens'], ['input_above'], ['output_above'], ['threshold_tokens', 'input_above'],
+            ['threshold_tokens', 'output_above'], ['input_above', 'output_above']] as $set) {
+            $shapes[] = array_intersect_key($full, array_flip($set));
+        }
+        foreach ($shapes as $shape) {
+            try {
+                $this->rates()->add($this->rate($shape));
+                $this->fail('accepted '.json_encode($shape));
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame(0, $this->rateCount());
+
+        $this->rates()->add($this->rate($full));
+        $this->rates()->add($this->rate(['effective_from' => self::T2]));
+        $this->assertSame(2, $this->rateCount());
+    }
+
+    // A vendor the resolver can produce, and names with no padding: find() matches exactly, so ' gpt-4o' would never price.
+    // Mutation that fails it: no vendor check.
+    public function testAddRefusesUnknownVendorsAndPaddedNames(): void
+    {
+        foreach ([['vendor' => 'OpenAI'], ['vendor' => 'azure'], ['vendor' => 'custom:'], ['vendor' => 'custom:bad host'],
+            ['vendor' => 'custom:Upper.example'], ['vendor' => ' openai'], ['vendor' => 'openai '],
+            ['model' => ' gpt-4o'], ['model' => "gpt-4o\n"]] as $bad) {
+            try {
+                $this->rates()->add($this->rate($bad));
+                $this->fail('accepted '.json_encode($bad));
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame(0, $this->rateCount());
+
+        $resolver = new VendorResolver();
+        $vendors = ['anthropic', 'openai', 'xai', 'gemini', 'mistral', 'openrouter', 'ollama-local', 'ollama-cloud',
+            $resolver->resolve('openai', 'http://192.168.1.5:8000'), $resolver->resolve('openai', 'https://llm.example.com'),
+            $resolver->resolve('openai', 'http://[::1]:8080'), $resolver->resolve('openai', 'https://'.str_repeat('a', 300).'.example')];
+        foreach ($vendors as $vendor) {
+            $this->rates()->add($this->rate(['vendor' => $vendor]));
+        }
+        $this->assertSame(count($vendors), $this->rateCount());
+    }
+
+    // PicoDb turns a duplicate-key error into false; add() must not report that as id 0.
+    public function testAddThrowsOnADuplicateVersion(): void
+    {
+        $this->rates()->add($this->rate());
+
+        $this->expectException(RuntimeException::class);
+        $this->rates()->add($this->rate(['input' => '9.99']));
     }
 
     public function testFindPrefersReturnedOverRequested(): void

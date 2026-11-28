@@ -10,6 +10,9 @@ final class VendorResolver
 {
     /** purser_calls.vendor and purser_rates.vendor are VARCHAR(191). */
     private const MAX_LENGTH = 191;
+    /** The fixed vendor ids; anything else is custom:<host>[:<port>]. */
+    public const VENDORS = ['anthropic', 'openai', 'xai', 'gemini', 'mistral', 'openrouter', 'ollama-local', 'ollama-cloud'];
+    private const CUSTOM = '/^custom:(\[[0-9a-f:.]+\]|[a-z0-9_-]+(\.[a-z0-9_-]+)*)(:\d{1,5})?\z/';
     /** Ollama's default port: an OpenAI-compatible profile pointed at it is a self-hosted Ollama. */
     private const OLLAMA_PORT = 11434;
 
@@ -33,6 +36,13 @@ final class VendorResolver
             'ollama' => self::within($host, 'ollama.com') ? 'ollama-cloud' : 'ollama-local',
             default => self::custom($host !== '' ? $host : $providerType, $port),
         };
+    }
+
+    /** A vendor id resolve() can produce: a fixed one, or custom: plus a lowercased host and optional port. */
+    public static function isVendor(string $vendor): bool
+    {
+        return in_array($vendor, self::VENDORS, true)
+            || (strlen($vendor) <= self::MAX_LENGTH && preg_match(self::CUSTOM, $vendor) === 1);
     }
 
     /** $host is $domain or one of its subdomains, on a dot boundary. */
