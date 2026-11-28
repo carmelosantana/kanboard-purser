@@ -203,6 +203,55 @@ class RateModelTest extends Base
         $this->assertSame('2.50', $this->rates()->find('openai', 'gpt-4o', 'gpt-4o', gmmktime(0, 0, 0, 11, 2, 2026))['input']);
     }
 
+    // A seed row with a stored row's (vendor, model, effective_from) never changes it.
+    // Mutation that fails it: updating the stored row on a key match.
+    public function testImportSeedNeverOverwritesAStoredVersion(): void
+    {
+        $stored = $this->rates()->add($this->rate(['effective_from' => '2026-11-01', 'input' => '5.00']));
+
+        $this->assertSame(0, $this->rates()->importSeed($this->seedFile([$this->rate(['effective_from' => '2026-11-01', 'input' => '2.50'])])));
+
+        $row = $this->rates()->find('openai', 'gpt-4o', 'gpt-4o', gmmktime(0, 0, 0, 11, 2, 2026));
+        $this->assertSame($stored, $row['id']);
+        $this->assertSame('5.00', $row['input']);
+        $this->assertSame(1, $this->rateCount());
+    }
+
+    // All or nothing: one bad row and no row is added. Mutation that fails it: validating each row as it is inserted.
+    public function testImportSeedWithABadRowAddsNothing(): void
+    {
+        $seed = $this->seedFile([
+            $this->rate(['model' => 'gpt-4o']),
+            $this->rate(['model' => 'gpt-5']),
+            $this->rate(['model' => 'o3', 'input' => 2.5]),
+        ]);
+
+        try {
+            $this->rates()->importSeed($seed);
+            $this->fail('a seed with a float rate was imported');
+        } catch (InvalidArgumentException) {
+            $this->addToAssertionCount(1);
+        }
+        $this->assertSame(0, $this->rateCount());
+    }
+
+    // The same version twice in one seed is added once, not a duplicate-key failure halfway through.
+    public function testImportSeedAddsARepeatedSeedRowOnce(): void
+    {
+        $this->assertSame(1, $this->rates()->importSeed($this->seedFile([$this->rate(), $this->rate(['input' => '9.99'])])));
+        $this->assertSame('2.50', $this->rates()->find('openai', 'gpt-4o', 'gpt-4o', self::T1)['input']);
+    }
+
+    /** @param list<array<string, mixed>> $rows */
+    private function seedFile(array $rows): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'purser-seed-');
+        file_put_contents($path, json_encode($rows, JSON_THROW_ON_ERROR));
+        register_shutdown_function(static fn () => @unlink($path));
+
+        return $path;
+    }
+
     public function testShippedSeedFileIsAList(): void
     {
         $rows = json_decode(file_get_contents(__DIR__.'/../Data/rates.seed.json'), true, 512, JSON_THROW_ON_ERROR);

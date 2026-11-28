@@ -114,23 +114,37 @@ class RateModel extends Base
             throw new RuntimeException('Purser: the seed rates file is not a list');
         }
 
-        $added = 0;
+        // Validate every row before inserting any, so a bad seed adds nothing.
+        $new = [];
         foreach ($rows as $rate) {
             if (! is_array($rate)) {
                 throw new InvalidArgumentException('Purser: a seed rate is not an object');
             }
-            $exists = $this->db->table(self::TABLE)
-                ->eq('vendor', self::text($rate, 'vendor', 191))
-                ->eq('model', self::text($rate, 'model', 191))
-                ->eq('effective_from', self::timestamp($rate['effective_from'] ?? null, 'effective_from'))
+            $row = self::row($rate);
+            $key = $row['vendor']."\n".$row['model']."\n".$row['effective_from'];
+            $exists = isset($new[$key]) || $this->db->table(self::TABLE)
+                ->eq('vendor', $row['vendor'])
+                ->eq('model', $row['model'])
+                ->eq('effective_from', $row['effective_from'])
                 ->exists();
             if (! $exists) {
-                $this->add($rate);
-                $added++;
+                $new[$key] = $row;
             }
         }
 
-        return $added;
+        $this->db->startTransaction();
+        try {
+            foreach ($new as $row) {
+                if ($this->db->table(self::TABLE)->persist($row) === false) {
+                    throw new RuntimeException('Purser: a seed rate version was added by someone else during the import');
+                }
+            }
+            $this->db->closeTransaction();
+        } catch (\Throwable $e) {
+            $this->db->cancelTransaction();
+            throw $e;
+        }
+        return count($new);
     }
 
     /** @param array<string, mixed> $row */
