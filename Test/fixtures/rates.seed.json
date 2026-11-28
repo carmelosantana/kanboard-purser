@@ -1,0 +1,27 @@
+[
+    {
+        "vendor": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "input": "3.00",
+        "cache_read": "0.30",
+        "cache_write": "3.75",
+        "output": "15.00",
+        "threshold_tokens": 200000,
+        "input_above": "6.00",
+        "output_above": "22.50",
+        "effective_from": "2026-11-01",
+        "source_url": "https://www.anthropic.com/pricing",
+        "verified_at": "2026-11-28"
+    },
+    {
+        "vendor": "openai",
+        "model": "gpt-4o",
+        "input": "2.50",
+        "cache_read": "1.25",
+        "cache_write": "0",
+        "output": "10.00",
+        "effective_from": "2026-11-01",
+        "source_url": "https://openai.com/api/pricing/",
+        "verified_at": "2026-11-28"
+    }
+]
