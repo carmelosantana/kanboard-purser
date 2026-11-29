@@ -22,22 +22,17 @@ class SeedRatesTest extends Base
     ];
 
     /**
-     * The model each default alias resolved to on VERIFIED, from the vendor's own docs: OpenAI's "default snapshot",
-     * and xAI's retirement redirect of grok-3 to grok-4.3. claude-sonnet-5-5 is itself a pinned snapshot, and
-     * gemini-2.5-flash is served under that name, so neither is listed. Keys must stay AiConnector defaults.
+     * The model each default alias resolves to, from the vendor's own docs: OpenAI's default snapshot, xAI's
+     * retirement redirect of grok-3 to grok-4.3, Mistral's model ids for Large 4 (where -latest is the "Latest
+     * version, across generations"), and Google's published routing of gemini-2.5-flash from 2026-12-01.
+     * claude-sonnet-5-5 is itself a pinned snapshot, so it is not listed. Keys must stay AiConnector defaults.
      */
     private const SNAPSHOTS = [
         'gpt-4o' => 'gpt-4o-2024-08-06',
         'gpt-5' => 'gpt-5-2025-08-07',
         'grok-3' => 'grok-4.3',
-    ];
-
-    /**
-     * Defaults with no seed row because their price could not be verified on the vendor's own pages on VERIFIED.
-     * A row is never guessed; an entry here must have no row, so it is removed when one is verified.
-     */
-    private const UNVERIFIED = [
-        'mistral-large-latest' => "Mistral's pricing and model pages never name this alias or the model it resolves to",
+        'mistral-large-latest' => 'mistral-large-4-0',
+        'gemini-2.5-flash' => 'gemini-3.5-flash-lite',
     ];
 
     private const RATES = ['input', 'cache_read', 'cache_write', 'output'];
@@ -112,17 +107,13 @@ class SeedRatesTest extends Base
                 continue; // local, value 0, never needs a rate
             }
             $defaults[] = $model;
-            if (isset(self::UNVERIFIED[$model])) {
-                $this->assertArrayNotHasKey("$vendor\n$model", $keys, "$model has a row, so drop it from UNVERIFIED");
-                continue;
-            }
             $this->assertArrayHasKey("$vendor\n$model", $keys, "the $type default $model has a $vendor rate");
             if (isset(self::SNAPSHOTS[$model])) {
                 $snapshot = self::SNAPSHOTS[$model];
                 $this->assertArrayHasKey("$vendor\n$snapshot", $keys, "$model's snapshot $snapshot has a $vendor rate");
             }
         }
-        foreach ([...array_keys(self::SNAPSHOTS), ...array_keys(self::UNVERIFIED)] as $alias) {
+        foreach (array_keys(self::SNAPSHOTS) as $alias) {
             $this->assertContains($alias, $defaults, "$alias is listed here but is no longer a priced AiConnector default");
         }
     }
@@ -135,11 +126,34 @@ class SeedRatesTest extends Base
         $this->assertSame(0, $rates->importSeed(), 'a second import adds nothing');
 
         foreach ($rows as $row) {
-            $found = $rates->find($row['vendor'], $row['model'], '', PHP_INT_MAX);
+            // Read each version back at its own effective_from, so a later version of the same model does not mask it.
+            $from = (new DateTimeImmutable($row['effective_from'], new DateTimeZone('UTC')))->getTimestamp();
+            $found = $rates->find($row['vendor'], $row['model'], '', $from);
             $this->assertNotNull($found, "{$row['vendor']} {$row['model']} is findable after import");
+            $this->assertSame($from, $found['effective_from'], "{$row['vendor']} {$row['model']} {$row['effective_from']} is its own version");
             foreach (self::RATES as $rate) {
                 $this->assertSame($row[$rate], $found[$rate], "{$row['vendor']} {$row['model']} $rate round-trips");
             }
         }
+    }
+
+    public function testGeminiProTakesTheGemini38FlashRatesItIsRoutedTo(): void
+    {
+        $rates = new RateModel($this->container);
+        $rates->importSeed();
+        $at = static fn (string $date) => gmmktime(12, 0, 0, (int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4));
+        $pick = static function (string $date) use ($rates, $at): ?array {
+            $rate = $rates->find('gemini', 'gemini-2.5-pro', '', $at($date));
+            if ($rate === null) {
+                return null;
+            }
+            $threshold = $rate['threshold_tokens'] === null ? null : (string) $rate['threshold_tokens'];
+
+            return ['input' => $rate['input'], 'cache_read' => $rate['cache_read'], 'output' => $rate['output'], 'threshold_tokens' => $threshold];
+        };
+
+        $this->assertSame(['input' => '1.25', 'cache_read' => '0.125', 'output' => '10.00', 'threshold_tokens' => '200000'], $pick('2026-11-29'), 'before the routing: 2.5 Pro rates');
+        $this->assertSame(['input' => '0.75', 'cache_read' => '0.075', 'output' => '3.75', 'threshold_tokens' => null], $pick('2026-12-02'), 'December: 3.8 Flash introductory rates');
+        $this->assertSame(['input' => '1.50', 'cache_read' => '0.15', 'output' => '7.50', 'threshold_tokens' => null], $pick('2027-01-02'), 'from 2027: 3.8 Flash rates');
     }
 }
