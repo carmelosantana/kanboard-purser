@@ -41,7 +41,7 @@ class RateModelTest extends Base
         $id = $this->rates()->add($this->rate([
             'vendor' => 'anthropic', 'model' => 'claude-sonnet-5-5', 'input' => '3.00', 'cache_read' => '0.30',
             'cache_write' => '3.75', 'output' => '15.00', 'threshold_tokens' => 200000, 'input_above' => '6.00',
-            'output_above' => '22.50', 'source_url' => 'https://www.anthropic.com/pricing', 'verified_at' => '2026-11-28',
+            'output_above' => '22.50', 'cache_read_above' => '0.60', 'source_url' => 'https://www.anthropic.com/pricing', 'verified_at' => '2026-11-28',
         ]));
         $this->assertGreaterThan(0, $id);
 
@@ -49,7 +49,8 @@ class RateModelTest extends Base
         $this->assertSame($id, $found['id']);
         $this->assertSame(['3.00', '0.30', '3.75', '15.00'], [$found['input'], $found['cache_read'], $found['cache_write'], $found['output']]);
         $this->assertSame(200000, $found['threshold_tokens']);
-        $this->assertSame(['6.00', '22.50'], [$found['input_above'], $found['output_above']]);
+        $this->assertSame(['6.00', '22.50', '0.60'], [$found['input_above'], $found['output_above'], $found['cache_read_above']]);
+        $this->assertSame($found, $this->rates()->versions('anthropic', 'claude-sonnet-5-5')[0] + ['rate_match' => 'returned'], 'versions() reads the same columns');
         $this->assertSame(self::T1, $found['effective_from']);
         $this->assertSame(gmmktime(0, 0, 0, 11, 28, 2026), $found['verified_at'], 'a date string is stored as Unix seconds UTC');
         $this->assertIsInt($found['created_at']);
@@ -63,7 +64,9 @@ class RateModelTest extends Base
     // Storage holds decimal strings only; a float would round.
     public function testAddRefusesNonDecimalRates(): void
     {
-        foreach ([['input' => 2.5], ['output' => '1e3'], ['cache_read' => '-1'], ['input_above' => 'free'], ['effective_from' => 'soon']] as $bad) {
+        foreach ([['input' => 2.5], ['output' => '1e3'], ['cache_read' => '-1'], ['input_above' => 'free'], ['effective_from' => 'soon'],
+            ['threshold_tokens' => 200000, 'input_above' => '6.00', 'output_above' => '22.50', 'cache_read_above' => '0,60'],
+            ['threshold_tokens' => 200000, 'input_above' => '6.00', 'output_above' => '22.50', 'cache_read_above' => 0.6]] as $bad) {
             try {
                 $this->rates()->add($this->rate($bad));
                 $this->fail('accepted '.json_encode($bad));
@@ -101,6 +104,31 @@ class RateModelTest extends Base
 
     // A vendor the resolver can produce, and names with no padding: find() matches exactly, so ' gpt-4o' would never price.
     // Mutation that fails it: no vendor check.
+    // cache_read_above prices cache reads above threshold_tokens, so it means nothing without the long-context group;
+    // with the group it is optional, and null leaves cache_read in force above the threshold.
+    // Mutation that fails it: allowing cache_read_above without a threshold.
+    public function testCacheReadAboveNeedsTheLongContextGroup(): void
+    {
+        foreach ([['cache_read_above' => '0.60'], ['threshold_tokens' => 200000, 'cache_read_above' => '0.60'],
+            ['input_above' => '6.00', 'output_above' => '22.50', 'cache_read_above' => '0.60']] as $shape) {
+            try {
+                $this->rates()->add($this->rate($shape));
+                $this->fail('accepted '.json_encode($shape));
+            } catch (InvalidArgumentException $e) {
+                // A half group is refused by the all-or-none check before this one.
+                $this->assertStringStartsWith(isset($shape['input_above']) || isset($shape['threshold_tokens']) ? 'Purser: ' : 'Purser: cache_read_above ', $e->getMessage(), json_encode($shape));
+            }
+        }
+        $this->assertSame(0, $this->rateCount());
+
+        $group = ['threshold_tokens' => 200000, 'input_above' => '6.00', 'output_above' => '22.50'];
+        $without = $this->rates()->add($this->rate($group));
+        $with = $this->rates()->add($this->rate($group + ['cache_read_above' => '0.60', 'effective_from' => self::T2]));
+        $this->assertNull($this->rates()->find('openai', 'gpt-4o', '', self::T1)['cache_read_above']);
+        $this->assertSame('0.60', $this->rates()->find('openai', 'gpt-4o', '', self::T2)['cache_read_above']);
+        $this->assertSame([$with, $without], array_column($this->rates()->versions('openai', 'gpt-4o'), 'id'));
+    }
+
     public function testAddRefusesUnknownVendorsAndPaddedNames(): void
     {
         foreach ([['vendor' => 'OpenAI'], ['vendor' => 'azure'], ['vendor' => 'custom:'], ['vendor' => 'custom:bad host'],

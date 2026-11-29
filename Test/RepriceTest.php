@@ -112,6 +112,17 @@ class RepriceTest extends Base
         $this->assertSame(['priced' => 'priced', 'value' => 12000, 'rate_id' => $new, 'rate_match' => 'returned'], $this->price($late));
     }
 
+    // The memoised versions carry cache_read_above, so a long-context call is repriced as record() would price it.
+    public function testALongContextCallIsRepricedWithCacheReadAbove(): void
+    {
+        $rate = $this->rate(['threshold_tokens' => 1000, 'input_above' => '2.00', 'output_above' => '4.00', 'cache_read_above' => '1.00']);
+        $id = $this->call(['input' => 3000, 'cache_read' => 2000, 'output' => 100]);
+
+        $this->assertSame(1, $this->calls()->repriceUnpriced());
+        // 1000 plain × 2.00 + 2000 cached × 1.00 + 100 × 4.00
+        $this->assertSame(['priced' => 'priced', 'value' => 2000 + 2000 + 400, 'rate_id' => $rate, 'rate_match' => 'returned'], $this->price($id));
+    }
+
     public function testADatedModelFallsBackToTheRequestedRate(): void
     {
         $rate = $this->rate();

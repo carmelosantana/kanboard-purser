@@ -42,6 +42,7 @@ class SchemaTest extends Base
             'threshold_tokens' => 200000,
             'input_above' => '6.00',
             'output_above' => '22.50',
+            'cache_read_above' => '0.60',
             'effective_from' => 1_790_000_000,
             'source_url' => 'https://www.anthropic.com/pricing',
             'verified_at' => 1_800_000_000,
@@ -112,7 +113,7 @@ class SchemaTest extends Base
         $this->insert('purser_rates', [
             'vendor' => 'openai', 'model' => 'gpt-4o', 'input' => '2.50', 'cache_read' => '1.25', 'cache_write' => '0',
             'output' => '10.00', 'threshold_tokens' => null, 'input_above' => null, 'output_above' => null,
-            'effective_from' => 1, 'source_url' => 'https://openai.com/api/pricing/', 'verified_at' => null, 'created_at' => 1,
+            'cache_read_above' => null, 'effective_from' => 1, 'source_url' => 'https://openai.com/api/pricing/', 'verified_at' => null, 'created_at' => 1,
         ]);
         $budgetId = $this->insert('purser_budgets', ['scope' => 'all', 'monthly_limit_micro_usd' => 1]);
         $budget = $this->pdo()->query('SELECT warn_pct_1, warn_pct_2 FROM purser_budgets WHERE id = '.$budgetId)->fetch(PDO::FETCH_ASSOC);

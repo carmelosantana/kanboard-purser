@@ -17,6 +17,7 @@ function version_1($pdo): void
         threshold_tokens BIGINT NULL,
         input_above VARCHAR(32) NULL,
         output_above VARCHAR(32) NULL,
+        cache_read_above VARCHAR(32) NULL,
         effective_from BIGINT NOT NULL,
         source_url VARCHAR(512) NOT NULL,
         verified_at BIGINT NULL,

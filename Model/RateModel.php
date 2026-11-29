@@ -18,7 +18,8 @@ class RateModel extends Base
     public const SEED = __DIR__.'/../Data/rates.seed.json';
 
     private const RATES = ['input', 'cache_read', 'cache_write', 'output'];
-    private const ABOVE_RATES = ['input_above', 'output_above'];
+    /** cache_read_above is optional within the long-context group: null leaves cache_read in force above the threshold. */
+    private const ABOVE_RATES = ['input_above', 'output_above', 'cache_read_above'];
     private const INT_COLUMNS = ['id', 'threshold_tokens', 'effective_from', 'verified_at', 'created_at'];
     /** Up to 9 decimal places, so Pricer can scale a rate to integer nano-USD per token-million. */
     private const DECIMAL = '/^\d{1,12}(\.\d{1,9})?\z/';
@@ -68,6 +69,9 @@ class RateModel extends Base
         $longContext = array_filter([$row['threshold_tokens'], $row['input_above'], $row['output_above']], static fn ($v) => $v !== null);
         if (count($longContext) !== 0 && count($longContext) !== 3) {
             throw new InvalidArgumentException('Purser: threshold_tokens, input_above and output_above are all set or all null');
+        }
+        if ($row['cache_read_above'] !== null && count($longContext) !== 3) {
+            throw new InvalidArgumentException('Purser: cache_read_above must be null unless threshold_tokens, input_above and output_above are set');
         }
 
         return $row;
