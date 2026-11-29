@@ -100,6 +100,21 @@ class RateModel extends Base
     }
 
     /**
+     * Every version of one vendor and model, newest effective_from first, as find() reads them: the same exact
+     * match on the same columns, so a caller that picks the first one in force at a time gets find()'s answer.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function versions(string $vendor, string $model): array
+    {
+        return array_map(self::normalise(...), $this->db->table(self::TABLE)
+            ->eq('vendor', $vendor)
+            ->eq('model', $model)
+            ->desc('effective_from')
+            ->findAll());
+    }
+
+    /**
      * Every version, newest first within each vendor and model.
      *
      * @return list<array<string, mixed>>
