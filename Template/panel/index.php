@@ -1,6 +1,7 @@
 <section class="purser" data-purser-panel>
     <div class="page-header">
         <h2><?= t('Purser') ?></h2>
+        <?= $this->render('Purser:purser/nav', ['current' => 'PurserController']) ?>
     </div>
 
     <?php if (! $recording): ?>

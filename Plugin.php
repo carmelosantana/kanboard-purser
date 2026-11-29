@@ -30,8 +30,13 @@ class Plugin extends Base
             }
         });
 
+        // Controller short names are Purser-specific: the AccessMap keys rules by short name across every plugin.
         $this->applicationAccessMap->add('PurserController', '*', Role::APP_ADMIN);
+        $this->applicationAccessMap->add('PurserRateController', '*', Role::APP_ADMIN);
+        $this->applicationAccessMap->add('PurserBudgetController', '*', Role::APP_ADMIN);
         $this->route->addRoute('purser', 'PurserController', 'index', 'Purser');
+        $this->route->addRoute('purser/rates', 'PurserRateController', 'index', 'Purser');
+        $this->route->addRoute('purser/budgets', 'PurserBudgetController', 'index', 'Purser');
         $this->helper->register('purser', PurserHelper::class);
         $this->hook->on('template:header:dropdown', ['template' => 'Purser:header/dropdown']);
         // Harbor's stat tiles, on Purser's pages only.

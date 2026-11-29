@@ -100,6 +100,20 @@ class RateModel extends Base
     }
 
     /**
+     * Every version, newest first within each vendor and model.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function all(): array
+    {
+        return array_map(self::normalise(...), $this->db->table(self::TABLE)
+            ->asc('vendor')
+            ->asc('model')
+            ->desc('effective_from')
+            ->findAll());
+    }
+
+    /**
      * Adds the seed rows not already present (same vendor, model and effective_from); the table's unique key on
      * those three columns is the backstop. Returns how many rows it added.
      */
