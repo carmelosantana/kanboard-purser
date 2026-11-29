@@ -35,7 +35,8 @@ final class Pricer
         $above = $rate['threshold_tokens'] !== null && (int) $input > (int) $rate['threshold_tokens'];
         $value = self::sum([
             [$plainInput, $above ? $rate['input_above'] : $rate['input']],
-            [$cacheRead, $rate['cache_read']],
+            // No vendor publishes an above-threshold cache-write price, so cache_write has no above rate.
+            [$cacheRead, $above ? ($rate['cache_read_above'] ?? $rate['cache_read']) : $rate['cache_read']],
             [$cacheWrite, $rate['cache_write']],
             [(int) $output, $above ? $rate['output_above'] : $rate['output']],
         ]);

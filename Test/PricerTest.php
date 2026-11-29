@@ -11,7 +11,7 @@ class PricerTest extends TestCase
     {
         return $overrides + [
             'input' => '3.00', 'cache_read' => '0.30', 'cache_write' => '3.75', 'output' => '15.00',
-            'threshold_tokens' => null, 'input_above' => null, 'output_above' => null,
+            'threshold_tokens' => null, 'input_above' => null, 'output_above' => null, 'cache_read_above' => null,
         ];
     }
 
@@ -51,7 +51,7 @@ class PricerTest extends TestCase
     }
 
     // Above threshold_tokens (compared with input), input_above and output_above replace the plain input and output
-    // rates; the cache rates stay.
+    // rates; with no cache_read_above, the cache rates stay.
     public function testThresholdSwitchesRates(): void
     {
         $rate = self::rate(['threshold_tokens' => 200000, 'input_above' => '6.00', 'output_above' => '22.50']);
@@ -61,6 +61,35 @@ class PricerTest extends TestCase
 
         $at = self::usage(['input' => 200000, 'cache_read' => 0, 'cache_write' => 0, 'output' => 1000]);
         $this->assertSame(200000 * 3 + 1000 * 15, self::value($at, $rate), 'at the threshold the plain rates apply');
+    }
+
+    /** grok-4.3 as xAI publishes it: every rate doubles at or above 200k prompt tokens, cached input included. */
+    private static function grok(array $overrides = []): array
+    {
+        return self::rate($overrides + [
+            'input' => '1.25', 'cache_read' => '0.20', 'cache_write' => '1.25', 'output' => '2.50',
+            'threshold_tokens' => 199999, 'input_above' => '2.50', 'output_above' => '5.00', 'cache_read_above' => '0.40',
+        ]);
+    }
+
+    // Above the threshold, cache_read_above replaces cache_read; cache_write has no above-threshold price.
+    // Mutation that fails it: the Pricer ignoring cache_read_above.
+    public function testCacheReadAboveAppliesAboveTheThreshold(): void
+    {
+        $usage = self::usage(['input' => 250000, 'cache_read' => 100000, 'cache_write' => 10000, 'output' => 1000]);
+        $this->assertSame(350000 + 40000 + 12500 + 5000, self::value($usage, self::grok()), '100k cache reads at 0.40');
+
+        $below = self::usage(['input' => 150000, 'cache_read' => 100000, 'cache_write' => 0, 'output' => 1000]);
+        $this->assertSame(62500 + 20000 + 2500, self::value($below, self::grok()), 'below the threshold the base cache_read applies');
+    }
+
+    // A null cache_read_above means the base cache_read applies above the threshold too.
+    // Mutation that fails it: the null fallback not using cache_read.
+    public function testNullCacheReadAboveFallsBackToCacheRead(): void
+    {
+        $usage = self::usage(['input' => 250000, 'cache_read' => 100000, 'cache_write' => 0, 'output' => 1000]);
+        $this->assertSame(375000 + 20000 + 5000, self::value($usage, self::grok(['cache_read_above' => null])));
+        $this->assertSame(375000 + 20000 + 5000, self::value($usage, array_diff_key(self::grok(), ['cache_read_above' => 1])), 'a row read without the column');
     }
 
     public function testNullRateIsUnpricedWithNullValue(): void
