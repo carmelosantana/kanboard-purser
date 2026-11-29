@@ -49,7 +49,11 @@
                                 <?php endforeach ?>
                                 <td data-col="long-context">
                                     <?php if ($rate['threshold_tokens'] !== null): ?>
-                                        <?= $this->text->e(t('over %s: %s in, %s out', $this->purser->count($rate['threshold_tokens']), $rate['input_above'], $rate['output_above'])) ?>
+                                        <?php if ($rate['cache_read_above'] === null): ?>
+                                            <?= $this->text->e(t('over %s: %s in, %s out', $this->purser->count($rate['threshold_tokens']), $rate['input_above'], $rate['output_above'])) ?>
+                                        <?php else: ?>
+                                            <?= $this->text->e(t('over %s: %s in, %s out, %s cache read', $this->purser->count($rate['threshold_tokens']), $rate['input_above'], $rate['output_above'], $rate['cache_read_above'])) ?>
+                                        <?php endif ?>
                                     <?php else: ?>
                                         —
                                     <?php endif ?>
@@ -108,6 +112,10 @@
                 <div>
                     <?= $this->form->label(t('Output above threshold'), 'output_above') ?>
                     <?= $this->form->text('output_above', $values, [], ['inputmode="decimal"']) ?>
+                </div>
+                <div>
+                    <?= $this->form->label(t('Cache read above threshold'), 'cache_read_above') ?>
+                    <?= $this->form->text('cache_read_above', $values, [], ['inputmode="decimal"', 'placeholder="'.$this->text->e(t('Cache read')).'"']) ?>
                 </div>
                 <div class="purser-wide">
                     <?= $this->form->label(t('Source URL'), 'source_url') ?>

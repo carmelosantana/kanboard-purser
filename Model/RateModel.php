@@ -71,7 +71,7 @@ class RateModel extends Base
             throw new InvalidArgumentException('Purser: threshold_tokens, input_above and output_above are all set or all null');
         }
         if ($row['cache_read_above'] !== null && count($longContext) !== 3) {
-            throw new InvalidArgumentException('Purser: cache_read_above must be null unless threshold_tokens, input_above and output_above are set');
+            throw new InvalidArgumentException('Purser: cache_read_above must be null unless the long-context threshold and rates are set');
         }
 
         return $row;

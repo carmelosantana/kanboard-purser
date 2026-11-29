@@ -41,13 +41,13 @@ class PurserRateControllerTest extends Base
         return $overrides + [
             'vendor' => 'openai', 'model' => 'gpt-4o', 'input' => '2.50', 'cache_read' => '1.25', 'cache_write' => '0',
             'output' => '10.00', 'threshold_tokens' => '', 'input_above' => '', 'output_above' => '',
-            'effective_from' => '2026-11-01', 'source_url' => 'https://openai.com/api/pricing/', 'verified_at' => '2026-11-28',
+            'cache_read_above' => '', 'effective_from' => '2026-11-01', 'source_url' => 'https://openai.com/api/pricing/', 'verified_at' => '2026-11-28',
         ];
     }
 
     private function addRate(array $overrides = []): int
     {
-        return (new RateModel($this->container))->add($this->form($overrides + ['threshold_tokens' => null, 'input_above' => null, 'output_above' => null]));
+        return (new RateModel($this->container))->add($this->form($overrides + ['threshold_tokens' => null, 'input_above' => null, 'output_above' => null, 'cache_read_above' => null]));
     }
 
     public function testAnAdminSeesEveryVersion(): void
@@ -114,6 +114,20 @@ class PurserRateControllerTest extends Base
         $this->assertSame(302, $this->status);
         $row = $this->rows('purser_rates')[0];
         $this->assertSame([200000, '5.00', '20.00'], [(int) $row['threshold_tokens'], $row['input_above'], $row['output_above']]);
+        $this->assertNull($row['cache_read_above'], 'a blank cache read above threshold is stored as null');
+    }
+
+    // The optional fourth long-context rate is saved and listed beside the others.
+    public function testCacheReadAboveIsSavedAndListed(): void
+    {
+        $this->send(self::C, 'save', $this->form(['threshold_tokens' => '199999', 'input_above' => '2.50', 'output_above' => '5.00', 'cache_read_above' => '0.40']));
+        $this->assertSame(302, $this->status);
+        $this->assertSame('0.40', $this->rows('purser_rates')[0]['cache_read_above']);
+
+        $this->send(self::C, 'index');
+        $cell = $this->text('//tr[@data-rate]/td[@data-col="long-context"]');
+        $this->assertStringContainsString('2.50 in, 5.00 out, 0.40 cache read', $cell);
+        $this->assertSame('', $this->text('//input[@name="cache_read_above"]/@value'), 'the form offers the field');
     }
 
     /** @return iterable<string, array{array<string, string>, string}> */
@@ -129,6 +143,8 @@ class PurserRateControllerTest extends Base
         yield 'not a date' => [['effective_from' => '11/01/2026'], 'Effective from must be'];
         yield 'verified not a date' => [['verified_at' => 'today'], 'Verified on must be'];
         yield 'half a long-context rate' => [['threshold_tokens' => '200000'], 'Long-context threshold, Input above threshold and Output above threshold are all set or all null'];
+        yield 'cache read above not a decimal' => [['threshold_tokens' => '200000', 'input_above' => '5', 'output_above' => '20', 'cache_read_above' => 'x'], 'Cache read above threshold must be a decimal string'];
+        yield 'cache read above without a threshold' => [['cache_read_above' => '0.40'], 'Cache read above threshold must be null unless the long-context threshold and rates are set'];
         yield 'threshold not a number' => [['threshold_tokens' => '2e5', 'input_above' => '5', 'output_above' => '20'], 'Long-context threshold must be a positive integer'];
         yield 'threshold of a billion tokens' => [['threshold_tokens' => '1000000000', 'input_above' => '5', 'output_above' => '20'], 'Long-context threshold must be a positive integer'];
     }

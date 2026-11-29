@@ -18,10 +18,10 @@ class PurserRateController extends BaseController
 {
     private const FIELDS = [
         'vendor', 'model', 'input', 'cache_read', 'cache_write', 'output', 'threshold_tokens', 'input_above', 'output_above',
-        'effective_from', 'source_url', 'verified_at',
+        'cache_read_above', 'effective_from', 'source_url', 'verified_at',
     ];
     /** Left blank, these are stored as null. */
-    private const OPTIONAL = ['threshold_tokens', 'input_above', 'output_above', 'verified_at'];
+    private const OPTIONAL = ['threshold_tokens', 'input_above', 'output_above', 'cache_read_above', 'verified_at'];
     /**
      * Under a billion tokens. The column is BIGINT, but a call's input count is a 32-bit INT, and no context window
      * comes near a billion: a longer number is a typo, refused rather than stored as a threshold nothing can cross.
@@ -107,11 +107,12 @@ class PurserRateController extends BaseController
             'vendor' => t('Vendor'), 'model' => t('Model'), 'input' => t('Input'), 'cache_read' => t('Cache read'),
             'cache_write' => t('Cache write'), 'output' => t('Output'), 'threshold_tokens' => t('Long-context threshold'),
             'input_above' => t('Input above threshold'), 'output_above' => t('Output above threshold'),
+            'cache_read_above' => t('Cache read above threshold'),
             'effective_from' => t('Effective from'), 'source_url' => t('Source URL'), 'verified_at' => t('Verified on'),
         ];
         $message = (string) preg_replace('/^Purser: /', '', $message);
 
-        // strtr() replaces the longest name first, so input_above never becomes "Input_above".
+        // strtr() replaces the longest name first, so input_above never becomes "Input_above" (nor cache_read_above "Cache read_above").
         return (string) preg_replace_callback(self::LEADING_COLUMNS, static fn (array $m): string => strtr($m[0], $labels), $message);
     }
 
