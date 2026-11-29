@@ -90,6 +90,11 @@ class SeedRatesTest extends Base
 
             $long = array_filter([$row['threshold_tokens'] ?? null, $row['input_above'] ?? null, $row['output_above'] ?? null], static fn ($v) => $v !== null);
             $this->assertContains(count($long), [0, 3], "$label: long-context fields are all set or all absent");
+            if (($row['cache_read_above'] ?? null) !== null) {
+                $this->assertIsString($row['cache_read_above'], "$label: cache_read_above is a decimal string");
+                $this->assertMatchesRegularExpression(self::DECIMAL, $row['cache_read_above'], "$label: cache_read_above is a decimal string");
+                $this->assertCount(3, $long, "$label: cache_read_above comes with the long-context group");
+            }
         }
     }
 
@@ -134,7 +139,28 @@ class SeedRatesTest extends Base
             foreach (self::RATES as $rate) {
                 $this->assertSame($row[$rate], $found[$rate], "{$row['vendor']} {$row['model']} $rate round-trips");
             }
+            $this->assertSame($row['cache_read_above'] ?? null, $found['cache_read_above'], "{$row['vendor']} {$row['model']} cache_read_above round-trips");
         }
+    }
+
+    /**
+     * The long-context cached-input prices as published on VERIFIED: xAI doubles grok-4.3's (which grok-3 is billed at)
+     * at or above 200k prompt tokens, and Google doubles Gemini 2.5 Pro's context caching above 200k. No other row
+     * has one.
+     */
+    public function testCacheReadAboveIsSetOnlyWhereTheVendorPublishesIt(): void
+    {
+        $set = [];
+        foreach ($this->seed() as $row) {
+            if (($row['cache_read_above'] ?? null) !== null) {
+                $set["{$row['vendor']} {$row['model']} {$row['effective_from']}"] = $row['cache_read_above'];
+            }
+        }
+        $this->assertSame([
+            'xai grok-3 2026-11-28' => '0.40',
+            'xai grok-4.3 2026-11-28' => '0.40',
+            'gemini gemini-2.5-pro 2026-11-28' => '0.25',
+        ], $set);
     }
 
     public function testGeminiProTakesTheGemini38FlashRatesItIsRoutedTo(): void
