@@ -119,12 +119,18 @@ class PurserRateControllerTest extends Base
     /** @return iterable<string, array{array<string, string>, string}> */
     public static function invalidRates(): iterable
     {
-        yield 'not a decimal' => [['input' => '2,50'], 'input must be a decimal string'];
-        yield 'unknown vendor' => [['vendor' => 'acme'], 'vendor must be a known vendor id'];
-        yield 'no model' => [['model' => ''], 'model must be a non-empty'];
-        yield 'not a date' => [['effective_from' => '11/01/2026'], 'effective_from must be'];
-        yield 'half a long-context rate' => [['threshold_tokens' => '200000'], 'all set or all null'];
-        yield 'threshold not a number' => [['threshold_tokens' => '2e5', 'input_above' => '5', 'output_above' => '20'], 'threshold_tokens must be a positive integer'];
+        // RateModel's column names are shown as the form's labels.
+        yield 'not a decimal' => [['input' => '2,50'], 'Input must be a decimal string'];
+        yield 'cache read not a decimal' => [['cache_read' => 'x'], 'Cache read must be a decimal string'];
+        yield 'above rate not a decimal' => [['threshold_tokens' => '200000', 'input_above' => 'x', 'output_above' => '20'], 'Input above threshold must be a decimal string'];
+        yield 'unknown vendor' => [['vendor' => 'acme'], 'Vendor must be a known vendor id'];
+        yield 'no model' => [['model' => ''], 'Model must be a non-empty'];
+        yield 'no source' => [['source_url' => ''], 'Source URL must be a non-empty'];
+        yield 'not a date' => [['effective_from' => '11/01/2026'], 'Effective from must be'];
+        yield 'verified not a date' => [['verified_at' => 'today'], 'Verified on must be'];
+        yield 'half a long-context rate' => [['threshold_tokens' => '200000'], 'Long-context threshold, Input above threshold and Output above threshold are all set or all null'];
+        yield 'threshold not a number' => [['threshold_tokens' => '2e5', 'input_above' => '5', 'output_above' => '20'], 'Long-context threshold must be a positive integer'];
+        yield 'threshold of a billion tokens' => [['threshold_tokens' => '1000000000', 'input_above' => '5', 'output_above' => '20'], 'Long-context threshold must be a positive integer'];
     }
 
     /**
@@ -235,6 +241,21 @@ class PurserRateControllerTest extends Base
         $row = $this->rows('purser_calls')[0];
         $this->assertSame([(string) $id, 'priced', 1200], [(string) $row['id'], $row['priced'], (int) $row['value_micro_usd']]);
         $this->assertStringContainsString('1', $this->flashed('success'));
+    }
+
+    public function testAFailedRepriceIsReportedNotThrown(): void
+    {
+        $this->container['purserCallModel'] = fn () => new class($this->container) extends CallModel {
+            public function repriceUnpriced(): int
+            {
+                throw new \RuntimeException('Purser: an unpriced call was not repriced');
+            }
+        };
+
+        $this->send(self::C, 'reprice', []);
+        $this->assertSame(302, $this->status);
+        $this->assertStringContainsString('an unpriced call was not repriced', $this->flashed('failure'));
+        $this->assertSame('', $this->flashed('success'));
     }
 
     public function testThePageCarriesNoInlineScript(): void
