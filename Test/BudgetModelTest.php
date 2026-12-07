@@ -40,7 +40,7 @@ class BudgetModelTest extends Base
     }
 
     /** @return array<string, array<string, mixed>> status rows keyed by scope */
-    private function status(?int $now = null): array
+    private function budgetStatus(?int $now = null): array
     {
         $rows = (new BudgetModel($this->container))->status($now ?? $this->ny('2026-11-20 12:00'));
 
@@ -62,20 +62,20 @@ class BudgetModelTest extends Base
             $spent += $add;
             $this->assertSame(
                 ['scope' => 'all', 'limit' => 1_000_000, 'spent' => $spent, 'remaining' => 1_000_000 - $spent, 'level' => $level, 'unpriced' => 0],
-                $this->status()['all'],
+                $this->budgetStatus()['all'],
                 "at $spent",
             );
         }
-        $this->assertSame(-50_000, $this->status()['all']['remaining'], 'over the limit stays a soft warning');
+        $this->assertSame(-50_000, $this->budgetStatus()['all']['remaining'], 'over the limit stays a soft warning');
     }
 
     public function testTheBudgetsOwnWarningPercentagesApply(): void
     {
         $this->assertNotFalse($this->container['db']->table('purser_budgets')->persist(['scope' => 'all', 'monthly_limit_micro_usd' => 100, 'warn_pct_1' => 50, 'warn_pct_2' => 60]));
         $this->spend(50);
-        $this->assertSame('warn80', $this->status()['all']['level']);
+        $this->assertSame('warn80', $this->budgetStatus()['all']['level']);
         $this->spend(10);
-        $this->assertSame('warn95', $this->status()['all']['level']);
+        $this->assertSame('warn95', $this->budgetStatus()['all']['level']);
     }
 
     public function testAVendorBudgetCountsOnlyThatVendor(): void
@@ -89,7 +89,7 @@ class BudgetModelTest extends Base
         $this->spend(4000, ['vendor' => 'OpenAI']);
         $this->spend(5000, ['vendor' => 'openai2']);
 
-        $status = $this->status();
+        $status = $this->budgetStatus();
         $this->assertSame(['all', 'custom:llm.lan:8000', 'openai'], array_keys($status), 'all first, then vendors in order');
         $this->assertSame(100, $status['openai']['spent'], 'exact match: not OpenAI, not openai2');
         $this->assertSame(3, $status['custom:llm.lan:8000']['spent']);
@@ -104,7 +104,7 @@ class BudgetModelTest extends Base
         $this->spend(0, ['vendor' => 'openrouter', 'value_micro_usd' => null, 'priced' => 'unpriced']);
         $this->spend(0, ['vendor' => 'ollama-local', 'priced' => 'local']);
 
-        $status = $this->status();
+        $status = $this->budgetStatus();
         $this->assertSame([10, 1], [$status['all']['spent'], $status['all']['unpriced']]);
         $this->assertSame([0, 1, 'ok'], [$status['openrouter']['spent'], $status['openrouter']['unpriced'], $status['openrouter']['level']]);
     }
@@ -120,6 +120,6 @@ class BudgetModelTest extends Base
         $this->spend(16, ['created_at' => $this->ny('2026-11-20 12:00') + 1]);
         $this->spend(32, ['created_at' => $this->ny('2026-12-01 00:00')]);
 
-        $this->assertSame(12, $this->status($this->ny('2026-11-20 12:00'))['all']['spent']);
+        $this->assertSame(12, $this->budgetStatus($this->ny('2026-11-20 12:00'))['all']['spent']);
     }
 }
