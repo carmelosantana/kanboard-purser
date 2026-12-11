@@ -12,7 +12,7 @@ class PluginVersionTest extends Base
         $json = json_decode(file_get_contents($root.'/plugin.json'), true, 512, JSON_THROW_ON_ERROR);
         $plugin = new Plugin($this->container);
 
-        $this->assertSame('1.0.0', $json['version']);
+        $this->assertSame('1.0.1', $json['version']);
         $this->assertSame($json['version'], $plugin->getPluginVersion());
         $this->assertMatchesRegularExpression('/^## 1\.0\.0 — \d{4}-\d{2}-\d{2}$/m', (string) @file_get_contents($root.'/CHANGELOG.md'));
         $this->assertSame('Purser', $json['name']);
