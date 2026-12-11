@@ -1,7 +1,7 @@
 {
     "name": "Purser",
     "description": "An admin ledger of the AI calls Kanboard makes: tokens, versioned rates, cost and soft monthly budgets.",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "Carmelo Santana",
     "homepage": "https://github.com/carmelosantana/kanboard-purser",
     "license": "MIT",

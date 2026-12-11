@@ -88,7 +88,7 @@
     display: block;
     width: 100%;
     height: 10rem;
-    border-bottom: 1px solid var(--border, var(--table-border-color));
+    border-bottom: 1px solid var(--row-line, var(--border, var(--table-border-color)));
 }
 
 .purser-chart-hit {
@@ -155,6 +155,18 @@
     white-space: nowrap;
 }
 
+/* Row headers read as data, with the same faint line as the cells beside them
+ * (a theme that underlines every th would otherwise mark only the first column). */
+tbody th[scope="row"] {
+    box-shadow: inset 0 -1px var(--row-line, transparent);
+    color: var(--foreground, inherit);
+    font-weight: normal;
+}
+
+tbody tr:last-child th[scope="row"] {
+    box-shadow: none;
+}
+
 .purser-sub > th {
     padding-left: var(--space-6, 1.5rem);
     font-weight: normal;
@@ -168,15 +180,30 @@
 .purser-nav ul {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-3, .75rem);
+    gap: var(--space-1, .25rem);
     margin: var(--space-2, .5rem) 0 0;
     padding: 0;
     list-style: none;
 }
 
+.purser-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+    padding: 0 var(--space-3, .75rem);
+    border-radius: var(--radius-md, .375rem);
+    color: var(--muted-foreground, var(--color-medium));
+    text-decoration: none;
+}
+
+.purser-nav a:hover,
 .purser-nav li.active a {
-    font-weight: 600;
+    background: var(--secondary, transparent);
     color: var(--foreground, var(--color-primary));
+}
+
+.purser-nav li.active a {
+    font-weight: 500;
 }
 
 .purser-lede {
