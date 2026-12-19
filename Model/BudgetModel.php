@@ -2,7 +2,6 @@
 
 namespace Kanboard\Plugin\Purser\Model;
 
-use DateTimeImmutable;
 use Kanboard\Core\Base;
 
 /**
@@ -111,9 +110,7 @@ class BudgetModel extends Base
         }
 
         $ledger = new LedgerQuery($this->container);
-        $monthStart = (new DateTimeImmutable('@'.$now))->setTimezone($ledger->timezone())
-            ->modify('first day of this month')->setTime(0, 0)->getTimestamp();
-        $vendors = $ledger->by('vendor', ['from' => $monthStart, 'to' => $now + 1]);
+        $vendors = $ledger->by('vendor', ['from' => $ledger->monthStart($now)->getTimestamp(), 'to' => $now + 1]);
 
         $out = [];
         foreach ($budgets as $budget) {

@@ -3,7 +3,6 @@
 namespace Kanboard\Plugin\Purser\Controller;
 
 use DateTimeImmutable;
-use DateTimeZone;
 use Kanboard\Controller\BaseController;
 use Kanboard\Plugin\Purser\Model\LedgerQuery;
 
@@ -22,12 +21,9 @@ class PurserController extends BaseController
     public function index(): void
     {
         $ledger = $this->ledger();
-        $tz = $ledger->timezone();
         $now = time();
-        [$filter, $form, $days] = $this->filter($tz, $now);
+        [$filter, $form, $days] = $this->filter($ledger, $now);
 
-        $monthStart = (new DateTimeImmutable('@'.$now))->setTimezone($tz)
-            ->modify('first day of this month')->setTime(0, 0)->getTimestamp();
         $tables = [];
         foreach (self::TABLES as $dimension) {
             $tables[$dimension] = $ledger->by($dimension, $filter);
@@ -39,7 +35,7 @@ class PurserController extends BaseController
 
         $this->response->html($this->helper->layout->app('Purser:panel/index', [
             'title' => t('Purser'),
-            'month' => $ledger->totals(['from' => $monthStart, 'to' => $now + 1]),
+            'month' => $ledger->totals(['from' => $ledger->monthStart($now)->getTimestamp(), 'to' => $now + 1]),
             'budgets' => $this->container['purserBudgetModel']->status($now),
             'daily' => $ledger->daily($filter, $days, $now),
             'tables' => $tables,
@@ -67,12 +63,12 @@ class PurserController extends BaseController
      *
      * @return array{0: array<string, int|string>, 1: array<string, string>, 2: int}
      */
-    private function filter(DateTimeZone $tz, int $now): array
+    private function filter(LedgerQuery $ledger, int $now): array
     {
         $filter = [];
         $form = [];
-        $from = $this->date('from', $tz);
-        $to = $this->date('to', $tz);
+        $from = $ledger->day($this->request->getStringParam('from'));
+        $to = $ledger->day($this->request->getStringParam('to'));
         if ($from !== null && $to !== null && $to < $from) {
             [$from, $to] = [$to, $from];
         }
@@ -94,19 +90,11 @@ class PurserController extends BaseController
 
         $days = self::DEFAULT_DAYS;
         if ($from !== null) {
-            $end = $to ?? (new DateTimeImmutable('@'.$now))->setTimezone($tz)->setTime(0, 0);
+            $end = $to ?? (new DateTimeImmutable('@'.$now))->setTimezone($ledger->timezone())->setTime(0, 0);
             $span = (int) $from->diff($end)->format('%r%a') + 1;
             $days = max(1, min(self::MAX_DAYS, $span));
         }
 
         return [$filter, $form, $days];
-    }
-
-    private function date(string $key, DateTimeZone $tz): ?DateTimeImmutable
-    {
-        $value = $this->request->getStringParam($key);
-        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $tz);
-
-        return $date !== false && $date->format('Y-m-d') === $value ? $date : null;
     }
 }
