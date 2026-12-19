@@ -10,6 +10,7 @@ use Kanboard\Plugin\Purser\Model\AiConnectorProbe;
 use Kanboard\Plugin\Purser\Model\BudgetModel;
 use Kanboard\Plugin\Purser\Model\CallModel;
 use Kanboard\Plugin\Purser\Model\LedgerQuery;
+use Kanboard\Plugin\Purser\Model\McpSpending;
 use Kanboard\Plugin\Purser\Model\RateModel;
 use Kanboard\Plugin\Purser\Subscriber\UsageSubscriber;
 
@@ -52,6 +53,19 @@ class Plugin extends Base
         }
     }
 
+    /** Local handlers for mcp-tools.json, read by McpServer. */
+    public function getMcpHandlers(): array
+    {
+        $spending = new McpSpending($this->container);
+
+        return [
+            'spendingSummary' => $spending->spendingSummary(...),
+            'spendingBreakdown' => $spending->spendingBreakdown(...),
+            'dailySpending' => $spending->dailySpending(...),
+            'setBudget' => $spending->setBudget(...),
+        ];
+    }
+
     public function getPluginName(): string
     {
         return 'Purser';
@@ -59,7 +73,7 @@ class Plugin extends Base
 
     public function getPluginVersion(): string
     {
-        return '1.0.1';
+        return '1.1.0';
     }
 
     public function getPluginAuthor(): string
