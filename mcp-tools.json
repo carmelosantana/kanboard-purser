@@ -1,0 +1,46 @@
+{
+    "plugin": "Purser",
+    "version": "1.1.0",
+    "tools": [
+        {
+            "name": "purser_spending",
+            "title": "Purser AI spending report",
+            "description": "Report AI spending recorded by Purser in Kanboard: a summary of this month with budget status, a cost breakdown by vendor, model, plugin, feature, project or user, or daily cost. Covers AI requests made by Kanboard's own plugins, not your client's usage. Requests without a known price are counted separately, never as $0. App admins only.",
+            "profiles": ["admin"],
+            "readTokens": true,
+            "annotations": {"readOnlyHint": true},
+            "argumentSchemas": {
+                "by": {"type": "string", "enum": ["vendor", "model", "plugin", "feature", "project", "user"]},
+                "from": {"type": "string", "maxLength": 10, "description": "First day, YYYY-MM-DD. Default: first of this month."},
+                "to": {"type": "string", "maxLength": 10, "description": "Last day, inclusive. Default today. At most 366 days; 92 for daily."},
+                "vendor": {"type": "string", "maxLength": 191, "description": "Exact key from a breakdown."},
+                "plugin": {"type": "string", "maxLength": 64, "description": "Exact key from a breakdown."},
+                "feature": {"type": "string", "maxLength": 64, "description": "Exact key from a breakdown."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "description": "Default 50."},
+                "offset": {"type": "integer", "minimum": 0}
+            },
+            "actions": [
+                {"name": "summary", "handler": "spendingSummary", "params": {"required": [], "optional": []}, "errors": []},
+                {"name": "breakdown", "handler": "spendingBreakdown", "params": {"required": ["by"], "optional": ["from", "to", "vendor", "plugin", "feature", "limit", "offset"]}, "errors": []},
+                {"name": "daily", "handler": "dailySpending", "params": {"required": [], "optional": ["from", "to", "vendor", "plugin", "feature"]}, "errors": []}
+            ]
+        },
+        {
+            "name": "purser_budget",
+            "title": "Purser AI budget",
+            "description": "Set a monthly AI budget in Purser for all vendors or for one vendor, replacing that scope's current budget. Budgets only warn and never block AI requests. App admins only. To see spending against budgets, use purser_spending. A person removes budgets and adds model prices in Kanboard.",
+            "profiles": ["admin"],
+            "annotations": {"readOnlyHint": false},
+            "argumentSchemas": {
+                "scope": {"type": "string", "maxLength": 191, "description": "all, or a vendor key such as anthropic, openai or custom:host:port."},
+                "monthly_limit_usd": {"type": "string", "maxLength": 12, "description": "Dollars, such as 25 or 12.50."},
+                "first_warning_percent": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Default: keep the current value, else 80."},
+                "second_warning_percent": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Default: keep the current value, else 95."}
+            },
+            "actions": [
+                {"name": "set", "handler": "setBudget", "params": {"required": ["scope", "monthly_limit_usd"], "optional": ["first_warning_percent", "second_warning_percent"]}, "errors": []}
+            ]
+        }
+    ],
+    "errors": {}
+}

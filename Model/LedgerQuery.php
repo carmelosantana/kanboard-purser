@@ -182,6 +182,20 @@ class LedgerQuery extends Base
         }
     }
 
+    /** Local midnight starting the date $value (Y-m-d) in the app timezone, or null when it is not a real date. */
+    public function day(string $value): ?DateTimeImmutable
+    {
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $this->timezone());
+
+        return $date !== false && $date->format('Y-m-d') === $value ? $date : null;
+    }
+
+    /** Local midnight starting the app-timezone month that holds $now. */
+    public function monthStart(int $now): DateTimeImmutable
+    {
+        return (new DateTimeImmutable('@'.$now))->setTimezone($this->timezone())->modify('first day of this month')->setTime(0, 0);
+    }
+
     /**
      * @param array<string, mixed> $filter
      * @return array{0: string, 1: list<int|string>} a WHERE clause (or '') and its bound values

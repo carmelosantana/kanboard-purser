@@ -12,7 +12,7 @@ class PluginVersionTest extends Base
         $json = json_decode(file_get_contents($root.'/plugin.json'), true, 512, JSON_THROW_ON_ERROR);
         $plugin = new Plugin($this->container);
 
-        $this->assertSame('1.0.1', $json['version']);
+        $this->assertSame('1.1.0', $json['version']);
         $this->assertSame($json['version'], $plugin->getPluginVersion());
         $this->assertMatchesRegularExpression('/^## 1\.0\.0 — \d{4}-\d{2}-\d{2}$/m', (string) @file_get_contents($root.'/CHANGELOG.md'));
         $this->assertSame('Purser', $json['name']);
@@ -30,13 +30,14 @@ class PluginVersionTest extends Base
     }
 
     // ModMenu reads only an array of {plugin, min_version, reason} with bare versions; an object map is dropped silently.
-    public function testRecommendsAiConnectorAndHarbor(): void
+    public function testRecommendsAiConnectorHarborAndMcpServer(): void
     {
         $json = json_decode(file_get_contents(__DIR__.'/../plugin.json'), true, 512, JSON_THROW_ON_ERROR);
         $this->assertArrayNotHasKey('requires', $json, 'Purser degrades without its dependencies');
         $this->assertSame([
             ['plugin' => 'AiConnector', 'min_version' => '1.7.0', 'reason' => "records Kanboard's own AI calls"],
             ['plugin' => 'Harbor', 'min_version' => '2.0.0', 'reason' => 'tokens and theme for the Purser pages'],
+            ['plugin' => 'McpServer', 'min_version' => '0.7.0', 'reason' => 'lets agents read AI spending and set budgets'],
         ], $json['recommends']);
     }
 
