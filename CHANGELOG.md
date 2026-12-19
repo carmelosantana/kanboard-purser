@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 — Unreleased
+## 1.1.0 — 2026-12-19
 
 - **MCP tools for app admins.** With McpServer 0.7.0 or later, agents can read AI spending (`purser_spending`: this month's summary with budget status, a breakdown by vendor, model, plugin, feature, project or user, and daily cost) and set a monthly budget (`purser_budget`). Unpriced calls are counted, never shown as $0. Rates stay on the Rates page.
 
