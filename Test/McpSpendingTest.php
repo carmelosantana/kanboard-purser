@@ -211,6 +211,7 @@ class McpSpendingTest extends Base
         $this->assertSame([200, 200, 201], [count($first['rows']), $first['next_offset'], $first['total']['calls']]);
         $last = $this->mcp()->spendingBreakdown(['by' => 'model', 'limit' => 200, 'offset' => 200]);
         $this->assertSame([['m200'], null, 201], [array_column($last['rows'], 'key'), $last['next_offset'], $last['total']['calls']]);
+        $this->assertNull($this->mcp()->spendingBreakdown(['by' => 'model', 'limit' => 100, 'offset' => 101])['next_offset'], 'a full last page');
         $this->assertSame([50, 50], [count($this->mcp()->spendingBreakdown(['by' => 'model'])['rows']), $this->mcp()->spendingBreakdown(['by' => 'model'])['next_offset']]);
         $past = $this->mcp()->spendingBreakdown(['by' => 'model', 'offset' => 500]);
         $this->assertSame([[], null], [$past['rows'], $past['next_offset']]);
